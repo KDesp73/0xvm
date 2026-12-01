@@ -21,6 +21,26 @@
 
     html { scroll-behavior: smooth; }
 
+    a:not(.btn) {
+      color: var(--p3);
+      text-decoration: none;
+      border-bottom: 1px solid color-mix(in srgb, var(--p3) 45%, transparent);
+      transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+    }
+
+    a:not(.btn):hover {
+      color: var(--p0);
+      background: var(--p3);
+      border-bottom-color: var(--p3);
+    }
+
+    a:not(.btn):focus-visible {
+      outline: 1px solid var(--p3);
+      outline-offset: 2px;
+      color: var(--p0);
+      background: var(--p3);
+    }
+
     body {
       margin: 0;
       background: var(--p0);
@@ -461,7 +481,7 @@ python3 -m http.server 8000 --directory build
     </main>
 
     <footer>
-      0xvm · MIT · KDESP73
+        <a href="https://github.com/KDesp73/0xvm" target="_blank" rel="noopener noreferrer">0xvm</a> · <a href="https://raw.githubusercontent.com/KDesp73/0xvm/refs/heads/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT</a> · <a href="https://github.com/KDesp73" target="_blank" rel="noopener noreferrer">KDesp73</a>
     </footer>
   </div>
 
