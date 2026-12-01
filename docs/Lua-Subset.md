@@ -2,10 +2,10 @@
 
 > Language guide for the `0xluac` compiler.
 
-`0xluac` compiles a deliberately small Lua-like language to `0xasm` source. It
-does not emit a ROM directly: the generated assembly is passed through `0xasm`,
-which supplies labels, line data, and the VMIM ROM wrapper. This keeps the
-generated program inspectable in `0xdb`.
+`0xluac` (version 0.1) compiles a deliberately small Lua-like language to
+`0xasm` source. It does not emit a ROM directly: the generated assembly is
+passed through `0xasm`, which supplies labels, line data, and the VMIM ROM
+wrapper. This keeps the generated program inspectable in `0xdb`.
 
 For the compiler's development history, see [Compiler Design](Compiler-Design.md).
 For the assembly output language, see [Assembly Language](Assembly-Language.md).
@@ -29,7 +29,7 @@ python3 -m luac compile SOURCE -o OUTPUT [-m MAP]
 ```
 
 `0xluac` is the installed form of the same command; the name avoids a collision
-with the Lua `luac` compiler.
+with the Lua `luac` compiler. The package requires Python 3.10 or newer.
 
 | Flag | Meaning |
 | --- | --- |
@@ -45,8 +45,9 @@ pip3 install -e .
 make luac-install
 ```
 
-Compile errors are reported as `0xluac: line N: message`, or with a file name
-when they occur inside an imported module.
+Compile errors are printed with a `0xluac:` prefix. Lexer, parser, and import
+errors include `line N` and, for modules, the file name; most semantic codegen
+errors are plain messages.
 
 ## 3. Lexical rules
 
@@ -116,6 +117,16 @@ print(glyphs[0] >> 56)
 Indexing uses element units: `words[1]` is the second 4-byte word, not byte
 offset 1.
 
+Static zeroed arrays can also be created with `byte_array(n)` and
+`word_array(n)`. The count must be a positive literal.
+
+```lua
+local bytes = byte_array(4)
+bytes[0] = 65
+local words = word_array(3)
+words[2] = -2
+```
+
 ### Strings
 
 A string value is an `(address, length)` pair. A string local occupies two VM
@@ -124,12 +135,13 @@ cells: the address of its bytes and its length.
 ```lua
 local title = "0XVM TYPE"
 print(title)               -- string + newline
-print(strlen(title))       -- 8
+print(strlen(title))       -- 9
 print(title[0])            -- 48, the byte at index 0
 ```
 
-String literals are interned into static data. String function parameters,
-string returns, and general table values are not supported.
+String literals are interned into static data. Indexing a string is read-only.
+String equality with `==`, concatenation, string function parameters, string
+returns, and general table values are not supported; use `strcmp` for equality.
 
 ### Heap pointers
 
@@ -149,7 +161,9 @@ free(text)
 `alloc_words(3)` reserves three 4-byte elements. `words + 8` points at the
 third word because 8 is a byte offset.
 
-`free` expects an allocated pointer variable, not an arbitrary address.
+`free` requires a bare local with a tracked pointer descriptor (produced by an
+allocation or by pointer arithmetic on one). It does not check that the address
+is a live block start, so the VM may still return `VM_ERR_BAD_ADDR`.
 
 ## 5. Declarations
 
@@ -166,6 +180,10 @@ x = x + 2
 nested blocks share the same function frame and are visible throughout that
 function. They are initialized when execution reaches the declaration.
 
+Top-level locals are not global. Each function has its own frame and can see
+only constants, data labels, its parameters, and its own locals. Use `const`
+data tables for shared mutable state.
+
 ### Constants
 
 ```lua
@@ -176,10 +194,13 @@ const COLOR = 0xFFC040
 
 `const name = expr` evaluates a compile-time integer expression and emits an
 `EQU` in the generated assembly. Constant expressions use the same operators as
-normal expressions but may only reference constants and literals.
+normal expressions but may only reference constants and literals. All top-level
+scalar constants are folded before code emission, so runtime code may
+forward-reference them; constant initializers themselves are folded in source
+order.
 
 `const name = bytes/words/quads { ... }` creates a static data label rather than
-a scalar constant.
+a scalar constant. Unlike the name suggests, that label is writable VM memory.
 
 ### Functions
 
@@ -201,10 +222,13 @@ function with no explicit `return` returns `0`.
 import "modules/main"
 ```
 
-Imports are resolved relative to the importing file. The `.lua` suffix is added
-when omitted. Each file is expanded once; duplicate and circular imports are
-errors. Constants, data labels, functions, and top-level statements from the
-imported file are merged into one generated program.
+Imports are resolved relative to the importing file. A different suffix is
+replaced with `.lua`; absolute paths are also accepted. Each file is expanded
+once; duplicate and circular imports are errors. Constants, data labels,
+functions, and top-level statements are spliced into one generated program at
+the import point. There are no namespaces or export/private distinction: all
+imported declarations share one symbol table, and duplicate symbols are
+errors.
 
 ## 6. Expressions
 
@@ -242,8 +266,9 @@ row[i] = byte + 1
 
 Indexing works on static arrays, heap pointers, and strings. Static array and
 string indices are in element units; heap pointer indices are in allocation
-element units. No runtime bounds checks are inserted, so invalid indices read
-or write adjacent VM memory.
+element units. Only literal indices with a known size/offset are checked at
+compile time. Dynamic indices and runtime pointer offsets are unchecked and
+fall through to the VM's address checks.
 
 ## 7. Statements
 
@@ -317,7 +342,9 @@ errors.
 
 ### Return
 
-`return expr` is valid only inside a function. A bare `return` returns `0`.
+`return expr` is valid only inside a function. A function returns exactly one
+integer cell; string returns are compile errors. A bare `return`, or a function
+with no explicit `return`, returns `0`.
 
 ## 8. Function ABI and scope
 
@@ -338,15 +365,17 @@ top-level functions share the same namespace.
 | --- | --- | --- |
 | `print_str(s)` | string | write string + newline |
 | `strlen(s)` | string | byte length |
-| `strcmp(a, b)` | string, string | `-1`, `0`, or `1` |
-| `slice(s, start, count)` | string, integer, integer | substring `(addr, len)` |
-| `strcpy(dest, s)` | pointer, string | copy bytes into `dest` |
+| `strcmp(a, b)` | string, string | signed byte difference: `0` if equal, sign gives the order |
+| `slice(s, start, count)` | string, integer, integer | clamped substring view `(addr, len)` |
+| `strcpy(dest, s)` | pointer, string | copy bytes into `dest`; no capacity check |
 | `strfind(s, needle)` | string, string | first index or `-1` |
 | `strchr(s, byte)` | string, integer | first index of byte or `-1` |
 
 `slice` requires compile-time, non-negative `start` and `count` values. It
-clamps the requested range to the string; a start beyond the end yields an
-empty string. `strchr` searches for a byte value, not a one-character string.
+clamps the requested range to the string and returns a view into the original
+bytes; a start beyond the end yields an empty string. Use `strcpy` into a heap
+buffer when a copy is needed. `strchr` searches for a byte value, not a
+one-character string.
 
 ```lua
 local part = slice("0XVM TYPE", 5, 4)
@@ -371,6 +400,10 @@ pass labels or indices when sharing text across functions.
 | `quit_requested()` | 0 | `1` after close request | `controller.asm` |
 | `now_ms()` | 0 | milliseconds since host start | `timer.asm` |
 | `sleep(ms)` | 1 | host sleep / wait request | direct `DEO 0x41` |
+
+`sleep` is a host extension outside the frozen VM ABI. SDL3 clamps the wait to
+`0..1000` ms, the WASM host yields to the next animation frame, and the CLI
+host provides no sleep device.
 
 ```lua
 local w, h = screen_size()
@@ -405,8 +438,12 @@ in CLI hosts only if the device branch is kept dormant, as in
 - One `ENTER n` frame for the top-level program and one per function.
 - A final `HALT` after top-level statements.
 - Function labels emitted after main, allowing forward calls.
+- Data labels emitted after code and functions, so the assembler's entry `JMP`
+  skips them.
 
-The output is intended to be readable and debuggable, not minified.
+The output is intended to be readable and debuggable, not minified. The other
+`stdlib/` modules are available to assembly authors, but only the built-ins in
+this guide are callable from Lua source.
 
 ## 12. Source maps and debugging
 
@@ -419,9 +456,10 @@ python3 -m luac compile examples/typography.lua \
 ```
 
 The map is a tab-separated sidecar beginning with `# luac source map v1`. Each
-entry maps a generated assembly line to a Lua file and line. `0xdb` overlays it
-on the assembler's line data, so stepping, listing, and line breakpoints can use
-Lua source lines.
+entry maps a generated assembly line to a Lua file and line. For a ROM, `0xdb`
+also needs `-s` with the generated assembly source for address-to-assembler-line
+data; the Lua map then overlays Lua file and line information. Stepping,
+listing, and line breakpoints can use Lua source lines.
 
 ## 13. Limitations
 

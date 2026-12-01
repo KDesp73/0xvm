@@ -35,7 +35,8 @@ The machine model relevant to source code is:
 ### Statements
 
 - One instruction or directive per line.
-- Mnemonics, directive names, and macro names are case-insensitive.
+- Mnemonics, directive names, and macro names are case-insensitive. Labels,
+  constants, and macro parameter names are case-sensitive.
 - Labels have the form `name:`; names start with a letter or `_` and continue
   with letters, digits, or `_`.
 - A label may share a line with an instruction or data directive.
@@ -82,14 +83,19 @@ Integer expressions are accepted by `PUSH`, `ENTER`, `LOCAL_GET`, `LOCAL_SET`,
 | --- | --- |
 | Decimal | `42`, `-7` |
 | Hexadecimal | `0x2A`, `0xFFFF` |
-| Named constant | `N`, `VM_IMAGE_START` |
+| Named constant | `N`, `WIDTH` |
 | Parentheses | `(N + 1) * 2` |
 | Unary operators | `+x`, `-x`, `~x` |
 | Binary operators | `+ - * / % << >> & ^ | == != < <= > >=` |
 
-Operator precedence is C-like. Arithmetic uses `uint64_t` wrapping; division by
-zero is an assembler error; shifts of 64 or more yield zero. The literal
-`-9223372036854775808` is accepted as `INT64_MIN`.
+`VM_IMAGE_START` is a C header macro, not a built-in assembler constant. Define
+`EQU VM_IMAGE_START 0x0100` yourself if you want that name in source.
+
+Operator precedence, from highest to lowest: primary expressions, unary
+`+ - ~`, `* / %`, `+ -`, `<< >>`, comparisons (`== != < <= > >=`, one level),
+`&`, `^`, `|`. Arithmetic uses `uint64_t` wrapping; division by zero and
+`UINT64_MAX / UINT64_MAX` are assembler errors; shifts of 64 or more yield zero.
+The literal `-9223372036854775808` is accepted as `INT64_MIN`.
 
 Define constants with `EQU`:
 
@@ -99,12 +105,15 @@ EQU HEIGHT 200
 EQU CELL_BYTES WIDTH * HEIGHT
 ```
 
-Constants are evaluated assembly-time only. The same expression grammar is used
-by `IF` and `ELIF`, except those branches may reference constants only.
+Constants are evaluated assembly-time only. The name must be label-style,
+duplicates are rejected, and each expression is evaluated immediately when the
+`EQU` is read. The same expression grammar is used by `IF` and `ELIF`, except
+those branches may reference constants only.
 
-`PUSHF` takes a floating-point literal and pushes its raw IEEE-754 bit pattern
-as a cell. The VM has no type tags, so the same cell can be interpreted as an
-integer or a double.
+`PUSHF` takes a floating-point literal only, not an expression or constant, and
+pushes its raw IEEE-754 bit pattern as a cell. The token must be shorter than
+128 bytes and fully accepted by `strtod()` without range error. The VM has no
+type tags, so the same cell can be interpreted as an integer or a double.
 
 ## 4. Instruction set
 
@@ -243,20 +252,24 @@ VM_IMAGE_START + n:  encoded instructions
 `STR` understands `\n`, `\r`, `\t`, `\0`, `\\`, `\"`, and `\xNN` escapes.
 Labels on data directives resolve to absolute RAM addresses, so programs read
 and write static data with `LOAD*`/`STORE*`. The image is not copied into the
-heap.
+heap. `ALIGN` pads the data area itself; a label written on the `ALIGN` directive
+is assigned before the padding is emitted.
 
 ```asm
+EQU GREETING_LEN 7
+
 greeting:
     STR "hello\n"
     DB 0
-greeting_len:
-    DB greeting_len - greeting
 
     PUSH greeting
-    PUSH greeting_len
-    LOAD8                     ; load the length byte
+    PUSH GREETING_LEN
     PRINT_STR                 ; expects [addr, len]
 ```
+
+Labels are whole operands only: they work as jump targets or as values for
+`PUSH`, but cannot be combined with arithmetic in data directives. Use `EQU`
+constants for lengths and counts.
 
 The assembled payload must fit in `VM_IMAGE_MAX` (16128 bytes).
 
@@ -271,11 +284,12 @@ INCLUDE "all.asm"
 INCLUDE "graphics/sprites.asm"
 ```
 
-Relative paths resolve against the including file's directory; absolute paths
-are used as-is. `0xasm -I DIR` adds search directories after the including
-file's directory and before the built-in `stdlib/` directory. Includes may nest
-32 levels; cycles are rejected. Diagnostics inside included files use
-`file:line:` prefixes.
+Relative paths resolve against the including file's directory; a path is
+treated as absolute only when it begins with `/`. Quoted paths recognise `\n`,
+`\r`, and `\t`; any other backslash is dropped before the next character.
+`0xasm -I DIR` adds search directories after the including file's directory and
+before the built-in `stdlib/` directory. Includes may nest 32 levels; cycles are
+rejected. Diagnostics inside included files use `file:line:` prefixes.
 
 ### 6.2 Conditionals
 
@@ -298,7 +312,8 @@ ENDIF
 ```
 
 `IF`/`ELIF` use the constant-only expression grammar.
-`IFDEF`/`IFNDEF` test whether a constant or macro name is defined. Inactive
+`IFDEF`/`IFNDEF` test whether a constant or macro name is defined, not a label.
+Constant names are case-sensitive; macro names are case-insensitive. Inactive
 branches are skipped but still parsed for balanced directives; they cannot
 define constants, labels, or macros.
 
@@ -320,25 +335,28 @@ ENDMACRO
 ```
 
 - `MACRO name p1, p2, ...` ends with `ENDMACRO` or `ENDM`.
-- Parameters are `%1`, `%2`, ... or `%p1`, `%p2`, ...
+- Parameters are `%1`, `%2`, ... or `%p1`, `%p2`, ...; parameter names are
+  case-sensitive.
 - `%%` expands to a unique prefix, making labels such as `%%done` safe to reuse.
 - Invocation requires exactly the declared number of arguments. Commas inside
-  quotes or parentheses stay within one argument.
+  quotes, parentheses, or brackets stay within one argument.
 - Macro names are case-insensitive and may not shadow instructions or
   directives. Zero-parameter macros are allowed.
 - Nesting is limited to 32 levels; recursion is rejected by that limit.
-- Macro-generated bytes report the invocation line in traces and diagnostics.
+- Macro-generated bytes use the invocation line and the display path
+  `<macro NAME>` in traces and diagnostics.
 
 ## 7. Standard library
 
 `stdlib/` is a set of opt-in, idempotent macro files. Include `all.asm` to pull
 in the general-purpose modules, or include individual files. Every file is
-guarded with `IFNDEF`, so repeated inclusion is harmless. Programs may override
-a stdlib macro with their own `MACRO` definition.
+guarded with `IFNDEF`, so repeated inclusion is harmless. Duplicate macro names
+are rejected: to replace a stdlib macro, omit that module or predefine its guard
+constant (for example `STD_ARITH`) before including it, then define your own.
 
 | Module | Provides |
 | --- | --- |
-| `all.asm` | Umbrella include for every stdlib module |
+| `all.asm` | Umbrella include for 11 general-purpose modules; `ports.asm` arrives indirectly through console, screen, controller, and timer |
 | `arith.asm` | `INC`, `DEC`, `NEG` |
 | `locals.asm` | `GET`/`SET` aliases for `LOCAL_GET`/`LOCAL_SET` |
 | `console.asm` | `PRINT_CHAR`, `PRINT`, `FPRINT`, `READ_INT`, `PRINT_STR`, `READ_STR` |
@@ -402,7 +420,8 @@ Optional devices:
 | `0x31` | `CONTROLLER_QUIT` | read | `1` after a close request |
 | `0x40` | `TIMER_MS` | read | milliseconds since host start |
 
-Read ports are synchronous and blocking; there is no ready/status port.
+Reads are synchronous, but only `CONSOLE_GETC`, `CONSOLE_GETI`, and
+`CONSOLE_GETS` block waiting for input. There is no ready/status port.
 `CONSOLE_GETS` strips a trailing newline and records its length in
 `CONSOLE_GETS_LEN`.
 
@@ -414,17 +433,23 @@ Read ports are synchronous and blocking; there is no ready/status port.
 ./build/0xasm -h
 ```
 
+`-f` is required; there are no positional source arguments, and an input that is
+already a ROM image is rejected. With no `-o`, the output path replaces a
+trailing `.asm` with `.rom` or appends `.rom`.
+
 | Flag | Meaning |
 | --- | --- |
-| `-f FILE` | input source file |
-| `-o FILE` | output ROM path |
+| `-f FILE` | input source file (required) |
+| `-o FILE` | output ROM path (default: change `.asm` to `.rom`, or append `.rom`) |
 | `-I DIR` | add an include search directory (repeatable) |
-| `-t` | report macro-generated bytes at their invocation line |
 | `-v`, `--version` | print version |
 | `-h`, `--help` | print help |
 
 Errors are reported as `file:line: message`, using the innermost file when the
-error occurs inside an include or macro expansion.
+error occurs inside an include or macro expansion. Macro-expanded bytes use the
+invocation line and the display path `<macro NAME>`. Line and file metadata is
+source-level only: it is not encoded in the ROM. Tracing is a `0xvm` host
+feature (`0xvm -t`), not an `0xasm` flag.
 
 ## 10. Examples
 
@@ -452,6 +477,10 @@ error occurs inside an include or macro expansion.
 - Floats are raw bits; `ADD` on a double bit pattern is integer arithmetic.
 - Screen, Controller, and timer ports may be absent. Check `SYS_CAPS` before
   using them.
+- `0x41` sleep is a host extension, not a frozen ABI port. `examples/boot.asm`
+  uses it for the splash delay; the CLI host has no such device.
+- A label after the final item maps to `VM_IMAGE_START + total`, one past the
+  loaded payload; jump range checking only enforces `0..0xFFFF`.
 - The image has a fixed maximum size; large embedded bitmaps can overflow it.
 - Macro recursion is rejected; use parameterised helpers and labels with `%%`
   instead.
