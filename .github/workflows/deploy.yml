@@ -24,11 +24,15 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install build tools and Emscripten
-        uses: emsdk/setup-emsdk@v1
-        with:
-          version: latest
-          actions: install activate
+      - name: Install and activate Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git /tmp/emsdk
+          /tmp/emsdk/emsdk install latest
+          /tmp/emsdk/emsdk activate latest
+          echo "/tmp/emsdk" >> "$GITHUB_PATH"
+          echo "/tmp/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+          echo "EMSDK=/tmp/emsdk" >> "$GITHUB_ENV"
+          echo "EMSCRIPTEN=/tmp/emsdk/upstream/emscripten" >> "$GITHUB_ENV"
 
       - name: Install system dependencies
         run: |
