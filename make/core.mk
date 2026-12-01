@@ -56,6 +56,17 @@ $(WASM_APP): $(WASM_DIR)/app.js | $(BUILD_DIR)
 
 $(WASM_HTML): $(WASM_DIR)/index.html | $(BUILD_DIR)
 	@cp $< $@
+
+$(SHOWCASE_HTML): $(SHOWCASE_SRC) | $(BUILD_DIR)
+	@echo "[INFO] Building showcase page"
+	@cp $< $@
+
+$(SHOWCASE_HOST_HTML): $(SHOWCASE_HOST_SRC) | $(BUILD_DIR)
+	@echo "[INFO] Building showcase host view"
+	@cp $< $@
+
+$(BUILD_DIR)/boot.rom.png: assets/boot.rom.png | $(BUILD_DIR)
+	@cp $< $@
 endif
 
 $(LIB_STATIC): $(OBJ) | $(BUILD_DIR)

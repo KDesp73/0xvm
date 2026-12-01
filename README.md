@@ -46,9 +46,11 @@ make wasm
 python3 -m http.server 8000 --directory build
 ```
 
-Open <http://localhost:8000/0xvm-wasm.html>. The page starts with `boot.rom`.
-Use Run/Pause, Restart, load file, the four screen-size presets, and the
-console panel. Arrow keys, space, enter, and escape control programs.
+Open <http://localhost:8000/> for the single-page showcase, or
+<http://localhost:8000/0xvm-wasm.html> for the bare host. The showcase embeds a
+trimmed host view with the screen, Run/Pause, Restart, load file, ROM buttons,
+screen-size presets, and console panel; it boots `boot.rom` by default. Arrow
+keys, space, enter, and escape control programs.
 
 ## Debug
 

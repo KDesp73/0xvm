@@ -2,13 +2,17 @@
 # SDL3 and browser/WASM host build and smoke-check targets.
 # Included by the top-level Makefile.
 
-.PHONY: wasm
+.PHONY: wasm showcase
 ifeq ($(EMCC_FOUND),yes)
-wasm: $(WASM_JS) $(WASM_APP) $(WASM_HTML) $(BOOT_ROM) $(SNAKE_ROM) $(TYPOGRAPHY_ROM) \
-      $(LUA_TYPOGRAPHY_ROM) $(LUA_RAYCASTER_ROM) ## Build the browser/WASM host and example ROMs
+wasm: $(WASM_JS) $(WASM_APP) $(WASM_HTML) $(SHOWCASE_HTML) $(SHOWCASE_HOST_HTML) $(SHOWCASE_ASSETS) $(DOCS_HTML) $(BOOT_ROM) $(SNAKE_ROM) $(TYPOGRAPHY_ROM) $(LUA_TYPOGRAPHY_ROM) $(LUA_RAYCASTER_ROM) ## Build the browser/WASM host, showcase, docs, and example ROMs
+
+showcase: wasm ## Build the single-page showcase site (same output as make wasm)
 else
 wasm:
 	@echo "[WARN] emcc not found; skipping browser/WASM host"
+
+showcase:
+	@echo "[WARN] emcc not found; skipping browser/WASM showcase"
 endif
 
 .PHONY: wasm-check

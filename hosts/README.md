@@ -24,8 +24,15 @@ make wasm                    # build only the browser host
 
 make wasm
 python3 -m http.server 8000 --directory build
-# open http://localhost:8000/0xvm-wasm.html
+# open http://localhost:8000/ for the showcase with the embedded host
+# or http://localhost:8000/0xvm-wasm.html for the bare host
 ```
+
+`make wasm` also generates `build/index.html` from `site/index.html`,
+`build/0xvm-embed.html` from `site/host.html`, and copies the boot screen image
+into `build/`. The showcase embeds the trimmed host view: screen, run controls,
+ROM buttons, and console, without the bare page's header or centered container.
+Its ROM buttons load the examples built by the same target.
 
 All three hosts boot the built-in `boot.rom` when no `-f` file is given. The
 browser page embeds that ROM in the WASM module, so startup needs no separate

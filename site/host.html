@@ -1,0 +1,192 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>0xvm // embedded host</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --p0: #060907;
+      --p1: #F2F6F0;
+      --p2: #2A352C;
+      --p3: #B9E5AD;
+      --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--p0);
+      color: var(--p1);
+      font: 12px/16px var(--mono);
+    }
+
+    /* No header strip and no centered shell container: this view sits inside
+       the showcase frame and only carries the working parts of the host. */
+    .embed-host {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 272px;
+      gap: 16px;
+      align-items: start;
+      padding: 8px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      max-width: 640px;
+      height: auto;
+      background: var(--p0);
+      border: 1px solid var(--p2);
+      image-rendering: pixelated;
+      outline: none;
+    }
+
+    canvas:focus-visible { outline: 1px solid var(--p3); outline-offset: 1px; }
+
+    .caption {
+      max-width: 640px;
+      margin: 8px 0 0;
+      font-size: 11px;
+      opacity: .7;
+    }
+
+    .caption b { color: var(--p3); font-weight: 400; }
+
+    .side { min-width: 0; }
+    .row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .block { margin-bottom: 16px; }
+
+    button {
+      padding: 4px 8px;
+      color: var(--p1);
+      background: var(--p2);
+      border: 1px solid var(--p2);
+      border-radius: 0;
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .row button { flex: 1; }
+    #load { display: block; width: 100%; }
+    #rom { display: none; }
+
+    button.primary {
+      color: var(--p0);
+      background: var(--p3);
+      border-color: var(--p3);
+    }
+
+    button:hover { border-color: var(--p3); }
+    button:focus-visible { outline: 1px solid var(--p3); outline-offset: 1px; }
+    button:disabled { opacity: .5; cursor: default; }
+
+    .block-title {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--p3);
+      font-size: 11px;
+    }
+
+    .rom-list { display: grid; gap: 4px; }
+    .rom-list button { width: 100%; text-align: left; }
+
+    .screen-size-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px;
+    }
+
+    .tty {
+      height: 160px;
+      overflow: auto;
+      margin: 0 0 8px;
+      padding: 8px;
+      color: var(--p1);
+      background: var(--p0);
+      border: 1px solid var(--p2);
+      white-space: pre-wrap;
+    }
+
+    form { display: flex; gap: 8px; }
+
+    form input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      padding: 4px 8px;
+      color: var(--p1);
+      background: var(--p0);
+      border: 1px solid var(--p2);
+    }
+
+    form input::placeholder { color: var(--p2); }
+
+    #status { margin-top: 8px; font-size: 11px; }
+    #status::before { content: "■ "; color: var(--p3); }
+    #status[data-state="error"] { color: var(--p3); }
+
+    @media (max-width: 760px) {
+      .embed-host { grid-template-columns: 1fr; }
+      .side { padding-top: 12px; border-top: 1px solid var(--p2); }
+      .tty { height: 128px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="embed-host">
+    <section class="screen-pane">
+      <canvas id="screen" width="320" height="240" tabindex="0"></canvas>
+      <p class="caption">screen <span id="screen-size">320 × 240</span> · <b>esc</b> exit · pixel buffer</p>
+    </section>
+
+    <aside class="side">
+      <div class="row">
+        <button id="run" class="primary" disabled>Pause</button>
+        <button id="reset" disabled>Restart</button>
+      </div>
+
+      <div class="block">
+        <button id="load" type="button">load file</button>
+        <input id="rom" type="file" accept=".rom,.bin" hidden>
+      </div>
+
+      <div class="block">
+        <span class="block-title">roms</span>
+        <div class="rom-list">
+          <button type="button" data-rom="boot.rom" data-name="boot.rom">boot.rom</button>
+          <button type="button" data-rom="snake.rom" data-name="snake.rom">snake.rom</button>
+          <button type="button" data-rom="typography.rom" data-name="typography.rom">typography.rom</button>
+          <button type="button" data-rom="lua-raycaster.rom" data-name="lua-raycaster.rom">lua-raycaster.rom</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <span class="block-title">screen size</span>
+        <div class="screen-size-grid" role="group" aria-label="Screen size presets">
+          <button type="button" class="primary" data-screen-w="320" data-screen-h="240" aria-pressed="true">320×240</button>
+          <button type="button" data-screen-w="640" data-screen-h="480" aria-pressed="false">640×480</button>
+          <button type="button" data-screen-w="800" data-screen-h="600" aria-pressed="false">800×600</button>
+          <button type="button" data-screen-w="1024" data-screen-h="768" aria-pressed="false">1024×768</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <span class="block-title">console</span>
+        <pre id="console" class="tty" aria-label="Console output"></pre>
+        <form id="input-form">
+          <input id="console-input" type="text" placeholder="input" autocomplete="off" spellcheck="false">
+          <button type="submit">Send</button>
+        </form>
+      </div>
+
+      <div id="status" data-state="loading" aria-live="polite">loading…</div>
+    </aside>
+  </main>
+
+  <script src="0xvm-wasm.js?v=8"></script>
+  <script src="0xvm-app.js?v=8"></script>
+</body>
+</html>

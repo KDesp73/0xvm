@@ -31,6 +31,7 @@
   const consoleInput = document.getElementById('console-input');
   const screenSizeEl = document.getElementById('screen-size');
   const sizeButtons = Array.from(document.querySelectorAll('[data-screen-w]'));
+  const romButtons = Array.from(document.querySelectorAll('[data-rom]'));
 
   let startMs = performance.now();
   let currentR = 0;
@@ -181,7 +182,17 @@
       setStatus(`${name}: ${STATUS_NAMES[st] || 'UNKNOWN'}`, statusState(st));
       running = st === 0;
       runBtn.textContent = running ? 'Pause' : 'Run';
+      markRom(name);
       canvas.focus();
+
+      /* The showcase page embeds this host and mirrors the active ROM. */
+      if (window.parent !== window) {
+        window.parent.postMessage({
+          type: '0xvm:loaded',
+          name,
+          status: STATUS_NAMES[st] || 'UNKNOWN'
+        }, window.location.origin);
+      }
     }
 
     /* The boot ROM is baked into the WASM module, so startup needs no fetch. */
@@ -193,6 +204,35 @@
         return;
       }
       load(Array.from(mod.HEAPU8.slice(ptr, ptr + len)), BOOT_ROM_NAME);
+    }
+
+    /* Used by the embedded showcase to switch examples. */
+    async function loadRomUrl(url, name = url) {
+      try {
+        // ROMs are rebuilt often while developing; never serve a cached copy.
+        const response = await fetch(url, { cache: 'no-store' });
+        if (!response.ok) throw new Error(String(response.status));
+        load(Array.from(new Uint8Array(await response.arrayBuffer())), name);
+      } catch (err) {
+        setStatus(`Could not load ${name}; choose a ROM file`, 'error');
+        markRom(null);
+        if (window.parent !== window) {
+          window.parent.postMessage({
+            type: '0xvm:load-error',
+            name,
+            message: String(err)
+          }, window.location.origin);
+        }
+      }
+    }
+
+    function markRom(name) {
+      for (const button of romButtons) {
+        const active = name != null &&
+          (button.dataset.name === name || button.dataset.rom === name);
+        button.classList.toggle('primary', active);
+        button.setAttribute('aria-pressed', String(active));
+      }
     }
 
     function markSize() {
@@ -258,6 +298,15 @@
       });
     }
 
+    for (const button of romButtons) {
+      button.addEventListener('click', () => {
+        const url = button.dataset.rom;
+        const name = button.dataset.name || url;
+        if (url === BOOT_ROM_NAME) loadBootRom();
+        else loadRomUrl(url, name);
+      });
+    }
+
     loadBtn.addEventListener('click', () => romInput.click());
     romInput.addEventListener('change', async () => {
       const file = romInput.files && romInput.files[0];
@@ -289,6 +338,18 @@
 
     window.addEventListener('beforeunload', () => api.quit());
 
+    /* The showcase sends load requests; accept only same-origin parent frames. */
+    window.addEventListener('message', (event) => {
+      if (window.parent === window || event.source !== window.parent) return;
+      if (event.origin !== window.location.origin) return;
+      const msg = event.data || {};
+      if (msg.type !== '0xvm:load' || typeof msg.url !== 'string') return;
+      loadRomUrl(msg.url, typeof msg.name === 'string' ? msg.name : msg.url);
+    });
+
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: '0xvm:ready' }, window.location.origin);
+    }
     loadBootRom();
 
     requestAnimationFrame(pump);

@@ -64,6 +64,9 @@ The next milestone is a Lua-subset compiler targeting the stdlib runtime.
      Run/Pause, Restart, load-file, screen-size presets, and console controls,
      and maps keyboard input to the portable Controller codes; the Node smoke
      check runs Snake headlessly.
+   - Added a generated single-page showcase (`site/index.html` → `build/index.html`)
+     with a trimmed embedded host view (`site/host.html` → `build/0xvm-embed.html`)
+     that carries the screen, controls, ROM buttons, and console.
    - Kept the core, CLI tools, and native test suite free of host GUI dependencies.
 
 4. **Lua-subset compiler — [next].**

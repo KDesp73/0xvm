@@ -1,0 +1,508 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>0xvm // a small standalone C stack VM</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      /* 0xvm house palette plus the amber used by the example ROMs. */
+      --p0: #060907;
+      --p1: #F2F6F0;
+      --p2: #2A352C;
+      --p3: #B9E5AD;
+      --p4: #FFC040;
+      --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--p0);
+      color: var(--p1);
+      font: 12px/16px var(--mono);
+    }
+
+    .shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .header-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      height: 16px;
+      padding: 0 8px;
+      margin-bottom: 32px;
+      background: var(--p1);
+      color: var(--p0);
+    }
+
+    .header-strip span:last-child { opacity: .72; }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 40px;
+      align-items: center;
+      padding-bottom: 40px;
+      border-bottom: 1px solid var(--p2);
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: 28px;
+      line-height: 32px;
+      font-weight: 400;
+      letter-spacing: -1px;
+    }
+
+    h1 span { color: var(--p3); }
+
+    .lede {
+      max-width: 64ch;
+      margin: 0;
+      font-size: 13px;
+      line-height: 20px;
+      opacity: .86;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 20px;
+    }
+
+    .hero-shot {
+      display: block;
+      width: 320px;
+      max-width: 100%;
+      height: auto;
+      border: 1px solid var(--p2);
+      image-rendering: pixelated;
+    }
+
+    .hero-caption {
+      margin: 8px 0 0;
+      font-size: 11px;
+      opacity: .6;
+    }
+
+    .section {
+      padding: 40px 0;
+      border-bottom: 1px solid var(--p2);
+      scroll-margin-top: 16px;
+    }
+
+    .section-head {
+      margin-bottom: 20px;
+      font-size: 11px;
+    }
+
+    .btn, button {
+      padding: 4px 8px;
+      color: var(--p1);
+      background: var(--p2);
+      border: 1px solid var(--p2);
+      border-radius: 0;
+      cursor: pointer;
+      font: inherit;
+      text-decoration: none;
+      display: inline-block;
+    }
+
+    .btn:hover, button:hover { border-color: var(--p3); }
+    .btn:focus-visible, button:focus-visible { outline: 1px solid var(--p3); outline-offset: 1px; }
+
+    .btn.primary, button.primary {
+      color: var(--p0);
+      background: var(--p3);
+      border-color: var(--p3);
+    }
+
+    .host-frame {
+      display: block;
+      width: 100%;
+      height: 760px;
+      background: var(--p0);
+      border: 0;
+      outline: 0;
+    }
+
+    .code-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+
+    .snippet {
+      min-width: 0;
+      border: 1px solid var(--p2);
+    }
+
+    .snippet--wide { grid-column: 1 / -1; }
+
+    .snippet-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--p2);
+      font-size: 11px;
+    }
+
+    .snippet-head span:first-child { color: var(--p3); }
+    .snippet-head span:last-child { opacity: .6; }
+
+    .snippet pre {
+      margin: 0;
+      padding: 12px;
+      border: 0;
+      font-size: 11px;
+      line-height: 16px;
+    }
+
+    .code-key { color: var(--p3); }
+    .code-num, .code-str, .code-flag { color: var(--p4); }
+    .code-com { color: var(--p1); opacity: .55; }
+
+    .pipeline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+      gap: 8px;
+    }
+
+    .pipe-stage {
+      flex: 1 1 180px;
+      min-width: 0;
+      padding: 12px;
+      border: 1px solid var(--p2);
+    }
+
+    .pipe-stage b {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--p3);
+      font-weight: 400;
+    }
+
+    .pipe-stage p {
+      margin: 0;
+      font-size: 11px;
+      line-height: 16px;
+      opacity: .8;
+    }
+
+    .pipe-stage code {
+      display: block;
+      margin-top: 8px;
+      color: var(--p4);
+      font-size: 11px;
+    }
+
+    .pipe-arrow {
+      align-self: center;
+      color: var(--p3);
+    }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 16px;
+    }
+
+    .spec { padding: 8px; border: 1px solid var(--p2); }
+    .spec b { display: block; color: var(--p3); font-size: 20px; font-weight: 400; line-height: 24px; }
+    .spec span { font-size: 11px; opacity: .7; }
+
+    footer {
+      padding: 24px 0 40px;
+      font-size: 11px;
+      opacity: .6;
+    }
+
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; gap: 24px; }
+      .hero-shot { width: 100%; max-width: 320px; }
+      .host-frame { height: 1100px; }
+      .pipe-arrow { display: none; }
+      .header-strip span:last-child { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="header-strip">
+      <span>0XVM // SHOWCASE</span>
+      <span>VMIM V2 · 64K RAM · DEVICE PAGE</span>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <div>
+          <h1 id="hero-title">A tiny computer<br><span>that fits in a browser.</span></h1>
+          <p class="lede">
+            0xvm is a stack computer small enough to read in an afternoon: 64 KiB of
+            RAM, 64-bit cells, byte-encoded opcodes, and 256 host device ports. Write
+            assembly or Lua-subset source, assemble it into a VMIM ROM, and run the
+            same bytes in the CLI, SDL3, or here in the browser. The host below is
+            live — load a ROM, type into the console, and watch the framebuffer move.
+          </p>
+          <div class="actions">
+            <a class="btn primary" href="#demo">Run the live host</a>
+            <a class="btn" href="#examples">See the code</a>
+            <a class="btn" href="docs/">Read the docs</a>
+          </div>
+        </div>
+        <div>
+          <img class="hero-shot" src="boot.rom.png" alt="0xvm boot ROM screen">
+          <p class="hero-caption">boot.rom · 320×240 · screen path</p>
+        </div>
+      </section>
+
+      <section class="section" id="demo" aria-labelledby="demo-title">
+        <div class="section-head">
+          <span id="demo-title">01 // LIVE HOST</span>
+        </div>
+
+        <iframe class="host-frame" id="host" src="0xvm-embed.html"
+                title="0xvm WebAssembly host" loading="eager" frameborder="0"></iframe>
+      </section>
+
+      <section class="section" id="examples" aria-labelledby="examples-title">
+        <div class="section-head">
+          <span id="examples-title">02 // CODE &amp; COMMANDS</span>
+        </div>
+
+        <div class="code-grid">
+          <article class="snippet">
+            <div class="snippet-head">
+              <span>counter.asm</span>
+              <span>zero-page accumulator</span>
+            </div>
+<pre><code data-lang="asm">INCLUDE "console.asm"
+
+        PUSH 0          ; initial accumulator value
+        PUSH 0          ; zero-page byte address
+        STORE32         ; mem[0..3] = 0
+
+        PUSH 0          ; loop counter i
+loop:
+        DUP
+        PUSH 6
+        CMP_LT
+        JMP_Z done      ; exit loop when i &gt;= 6
+
+        DUP
+        PRINT           ; print i
+        PUSH 0
+        LOAD32
+        DUP
+        PUSH 10
+        ADD
+        PUSH 0
+        STORE32         ; mem[0..3] += 10
+        POP
+        PUSH 1
+        ADD
+        JMP loop
+
+done:
+        PUSH 0
+        LOAD32
+        PRINT           ; print 60
+        HALT
+</code></pre>
+          </article>
+
+          <article class="snippet">
+            <div class="snippet-head">
+              <span>features.asm</span>
+              <span>data section + console</span>
+            </div>
+<pre><code data-lang="asm">INCLUDE "all.asm"
+
+EQU MSG_LEN  6
+EQU VALUE    10
+
+data:
+STR "total="         ; data+0..data+5
+DB 0                 ; data+6: NUL terminator
+ALIGN 8              ; pad byte at data+7
+value: DQ VALUE      ; data+8..data+15: 64-bit 10
+
+PUSH data
+PUSH MSG_LEN
+PRINT_STR
+PUSH 10
+PRINT_CHAR
+
+PUSH value
+LOAD64
+PRINT
+HALT
+</code></pre>
+          </article>
+
+          <article class="snippet">
+            <div class="snippet-head">
+              <span>devices.lua</span>
+              <span>Lua subset intrinsics</span>
+            </div>
+<pre><code data-lang="lua">const ENABLE = 1
+
+if ENABLE == 1 then
+    local w, h = screen_size()
+    print(w)
+    print(h)
+
+    set_color(0xFFC040)
+    plot(1, 2)
+    draw()
+    clear()
+
+    print(read_key())
+    print(quit_requested())
+    print(now_ms() &gt;= 0)
+    sleep(1)
+    print("DEVICE OK")
+end
+</code></pre>
+          </article>
+
+          <article class="snippet snippet--wide">
+            <div class="snippet-head">
+              <span>terminal</span>
+              <span>build → inspect → run</span>
+            </div>
+<pre><code data-lang="sh">make all
+
+./build/0xasm -f examples/counter.asm -o build/counter.rom
+./build/0xrom -f build/counter.rom
+./build/0xdis -f build/counter.rom
+./build/0xvm -f build/counter.rom
+./build/0xvm              # built-in boot ROM, no -f needed
+./build/0xdb -f examples/gcd.asm
+
+python3 -m luac compile examples/typography.lua \
+  -o build/lua-typography.asm -m build/lua-typography.lumap
+./build/0xasm -f build/lua-typography.asm -o build/lua-typography.rom
+./build/0xvm-sdl -f build/lua-typography.rom
+
+make wasm
+python3 -m http.server 8000 --directory build
+</code></pre>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" id="pipeline" aria-labelledby="pipeline-title">
+        <div class="section-head">
+          <span id="pipeline-title">03 // PIPELINE</span>
+        </div>
+
+        <div class="pipeline">
+          <article class="pipe-stage">
+            <b>01 // source</b>
+            <p>Assembly or Lua-subset source describes the program and its data.</p>
+            <code>examples/counter.asm</code>
+          </article>
+          <span class="pipe-arrow" aria-hidden="true">→</span>
+          <article class="pipe-stage">
+            <b>02 // encode</b>
+            <p>0xluac emits 0xasm; 0xasm writes byte opcodes and a VMIM header.</p>
+            <code>0xasm -f source.asm</code>
+          </article>
+          <span class="pipe-arrow" aria-hidden="true">→</span>
+          <article class="pipe-stage">
+            <b>03 // rom</b>
+            <p>A VMIM v2 image carries the payload mapped at 0x0100.</p>
+            <code>build/counter.rom</code>
+          </article>
+          <span class="pipe-arrow" aria-hidden="true">→</span>
+          <article class="pipe-stage">
+            <b>04 // host</b>
+            <p>CLI, SDL3, or WASM copies the payload into RAM and starts at the entry.</p>
+            <code>0xvm -f build/counter.rom</code>
+          </article>
+          <span class="pipe-arrow" aria-hidden="true">→</span>
+          <article class="pipe-stage">
+            <b>05 // devices</b>
+            <p>DEI and DEO cross the thin host boundary to console, screen, controller, and timer.</p>
+            <code>DEO CONSOLE_PUTC</code>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" id="machine" aria-labelledby="machine-title">
+        <div class="section-head">
+          <span id="machine-title">04 // THE MACHINE</span>
+        </div>
+
+        <div class="spec-grid">
+          <div class="spec"><b>64 KiB</b><span>byte-addressed RAM</span></div>
+          <div class="spec"><b>64-bit</b><span>stack cells, outside RAM</span></div>
+          <div class="spec"><b>16-bit</b><span>addresses, 0x0000–0xFFFF</span></div>
+          <div class="spec"><b>256</b><span>device ports, outside RAM</span></div>
+          <div class="spec"><b>0x0100</b><span>ROM image entry point</span></div>
+          <div class="spec"><b>v2</b><span>VMIM ROM format</span></div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      0xvm · MIT · KDESP73
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const patterns = {
+        asm: /(;.*$|\b[A-Z][A-Z0-9_]*\b|\b[A-Za-z_][A-Za-z0-9_]*:(?=\s|$)|\b0x[\da-fA-F]+\b|\b\d+\b|"[^"]*")/gm,
+        lua: /(--.*$|\b(?:const|local|if|then|else|elseif|end|while|do|for|function|return|break|continue|import|print|screen_size|set_color|plot|draw|clear|read_key|quit_requested|now_ms|sleep)\b|\b0x[\da-fA-F]+\b|\b\d+\b|"[^"]*"|'[^']*')/gm,
+        sh: /(#.*$|\B--?[A-Za-z][\w-]*|\.\/build\/[^\s]+|\b(?:make|python3)\b|"[^"]*"|'[^']*')/gm
+      };
+
+      function escapeHtml(text) {
+        return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function tokenClass(lang, token) {
+        if (token[0] === ';' || token[0] === '#' || token.startsWith('--')) return 'code-com';
+        if (token[0] === '"' || token[0] === "'") return 'code-str';
+        if (lang === 'sh' && token[0] === '-') return 'code-flag';
+        if (/^0x[\da-fA-F]+$|^\d+$/.test(token)) return 'code-num';
+        return 'code-key';
+      }
+
+      for (const code of document.querySelectorAll('.snippet code[data-lang]')) {
+        const pattern = patterns[code.dataset.lang];
+        if (!pattern) continue;
+        const source = code.textContent;
+        let html = '';
+        let last = 0;
+        for (const match of source.matchAll(pattern)) {
+          const token = match[0];
+          html += escapeHtml(source.slice(last, match.index));
+          html += `<span class="${tokenClass(code.dataset.lang, token)}">${escapeHtml(token)}</span>`;
+          last = match.index + token.length;
+        }
+        html += escapeHtml(source.slice(last));
+        code.innerHTML = html;
+      }
+    })();
+  </script>
+</body>
+</html>

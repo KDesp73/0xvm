@@ -54,10 +54,19 @@ EMCC_FOUND := $(shell command -v $(EMCC) >/dev/null 2>&1 && echo yes)
 NODE_FOUND := $(shell command -v $(NODE) >/dev/null 2>&1 && echo yes)
 WASM_DIR   = $(HOSTS_DIR)/wasm
 ifeq ($(EMCC_FOUND),yes)
-    WASM_JS    := $(BUILD_DIR)/0xvm-wasm.js
-    WASM_APP   := $(BUILD_DIR)/0xvm-app.js
-    WASM_HTML  := $(BUILD_DIR)/0xvm-wasm.html
+    WASM_JS       := $(BUILD_DIR)/0xvm-wasm.js
+    WASM_APP      := $(BUILD_DIR)/0xvm-app.js
+    WASM_HTML     := $(BUILD_DIR)/0xvm-wasm.html
+    SHOWCASE_HTML     := $(BUILD_DIR)/index.html
+    SHOWCASE_SRC      = site/index.html
+    SHOWCASE_HOST_HTML := $(BUILD_DIR)/0xvm-embed.html
+    SHOWCASE_HOST_SRC  = site/host.html
+    SHOWCASE_ASSETS   = $(BUILD_DIR)/boot.rom.png
 endif
+
+DOCS_HTML      = $(BUILD_DIR)/docs/index.html
+DOCS_SRC       := $(wildcard docs/*.md)
+DOCS_SCRIPT    = scripts/build_docs.py
 
 LIB_STATIC = $(BUILD_DIR)/lib0xvm.a
 LIB_SHARED = $(BUILD_DIR)/lib0xvm.so
