@@ -6,6 +6,12 @@ $(BOOT_ROM): $(BOOT_SRC) $(TYPOGRAPHY_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm | $(
 	@echo "[INFO] Building boot ROM"
 	@./$(BUILD_DIR)/0xasm -f $< -o $@
 
+# The baked header is the host-side copy of boot.rom. Rebuilding the ROM
+# regenerates it, which in turn rebuilds every host that embeds the ROM.
+$(BOOT_HDR): $(BOOT_ROM) $(EMBED_ROM_SCRIPT) | $(BUILD_DIR)
+	@echo "[INFO] Baking boot ROM into $(notdir $@)"
+	@python3 $(EMBED_ROM_SCRIPT) $< $@
+
 # Smoke builds cap the otherwise indefinite screen wait.
 $(BOOT_SMOKE_SRC): $(BOOT_SRC) $(TYPOGRAPHY_SRC) | $(BUILD_DIR)
 	@{ printf 'EQU BOOT_MAX_MS 500\n'; \
@@ -34,6 +40,14 @@ endif
 		printf '%s\n' "$$out" | grep -q 'BYTE-ENCODED' || { printf '%s\n' "$$out"; exit 1; }; \
 		printf '%s\n' "$$out" | grep -q 'DEVICE PAGE' || { printf '%s\n' "$$out"; exit 1; }; \
 		printf '%s\n' "$$out" | grep -q 'Breach' && { printf '%s\n' "$$out"; exit 1; }; \
+		printf '%s\n' "$$out" | grep -q 'ERRO' && { printf '%s\n' "$$out"; exit 1; }; \
+		exit 0
+	@echo "[RUN] Boot CLI built-in default (no -f)"
+	@out=$$(./$(BUILD_DIR)/0xvm 2>&1); \
+		printf '%s\n' "$$out" | grep -q 'VM_HALTED' || { printf '%s\n' "$$out"; exit 1; }; \
+		printf '%s\n' "$$out" | grep -q '▄▄▄' || { printf '%s\n' "$$out"; exit 1; }; \
+		printf '%s\n' "$$out" | grep -q 'KDESP73' || { printf '%s\n' "$$out"; exit 1; }; \
+		printf '%s\n' "$$out" | grep -q 'VMIM VERSION' || { printf '%s\n' "$$out"; exit 1; }; \
 		printf '%s\n' "$$out" | grep -q 'ERRO' && { printf '%s\n' "$$out"; exit 1; }; \
 		exit 0
 ifeq ($(SDL_HOST),)

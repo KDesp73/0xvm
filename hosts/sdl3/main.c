@@ -14,6 +14,7 @@
 #include "io/logging.h"
 #include "tools.h"
 #include "vm.h"
+#include "boot_rom.h"
 #define CLI_IMPLEMENTATION
 #include "io/cli.h"
 
@@ -276,7 +277,7 @@ static int run(const char *path, int width, int height, bool debug)
 {
     uint8_t *filebuf = NULL;
     size_t filelen = 0u;
-    if (!tools_read_file(path, &filebuf, &filelen)) return EXIT_FAILURE;
+    if (path && !tools_read_file(path, &filebuf, &filelen)) return EXIT_FAILURE;
 
     SdlDevice sdl;
     if (!sdl_device_init(&sdl, width, height)) {
@@ -298,7 +299,11 @@ static int run(const char *path, int width, int height, bool debug)
 
     AsmProgram *program = NULL;
     VmStatus st;
-    if (tools_is_rom(filebuf, filelen)) {
+    if (!path) {
+        st = vm_load_rom(&vm, BOOT_ROM, sizeof BOOT_ROM);
+        if (st == VM_OK)
+            INFO("Loaded built-in boot ROM (%zu bytes)", sizeof BOOT_ROM);
+    } else if (tools_is_rom(filebuf, filelen)) {
         st = vm_load_rom(&vm, filebuf, filelen);
         if (st == VM_OK) INFO("Loaded ROM %s (%zu bytes)", path, filelen);
     } else {
@@ -377,8 +382,9 @@ int main(int argc, char **argv)
     LOOP_ARGS(opt, args) {
         switch (opt) {
             case 'h':
-                cli_help(args, NULL, "0xvm-sdl -f FILE [-W WIDTH] [-H HEIGHT] [-D]",
-                         "Run a ROM with Screen, Controller, and timer devices.");
+                cli_help(args, NULL, "0xvm-sdl [-f FILE] [-W WIDTH] [-H HEIGHT] [-D]",
+                         "Run a ROM with Screen, Controller, and timer devices.\n"
+                         "  With no -f, shows the built-in boot ROM.");
                 cli_args_free(&args);
                 return EXIT_SUCCESS;
             case 'v':
@@ -406,9 +412,5 @@ int main(int argc, char **argv)
     }
     cli_args_free(&args);
 
-    if (!path) {
-        ERRO("Provide a file with -f/--file");
-        return EXIT_FAILURE;
-    }
     return run(path, width, height, debug);
 }

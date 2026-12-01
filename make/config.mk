@@ -63,6 +63,8 @@ LIB_STATIC = $(BUILD_DIR)/lib0xvm.a
 LIB_SHARED = $(BUILD_DIR)/lib0xvm.so
 CONFORMANCE_ROM = $(BUILD_DIR)/conformance-v2.rom
 BOOT_ROM = $(BUILD_DIR)/boot.rom
+BOOT_HDR = $(BUILD_DIR)/boot_rom.h
+EMBED_ROM_SCRIPT = scripts/embed_rom.py
 BOOT_SRC = examples/boot.asm
 BOOT_SMOKE_SRC = $(BUILD_DIR)/boot-smoke.asm
 BOOT_SMOKE_ROM = $(BUILD_DIR)/boot-smoke.rom
@@ -125,7 +127,7 @@ else
 endif
 LIBS = $(LIB_STATIC) $(LIB_SHARED)
 
-CFLAGS += -I$(INCLUDE_DIR) -I$(APPS_DIR) -I$(APPS_DIR)/common -I$(HOSTS_DIR) -I$(DEPS_DIR) -I$(TEST_DIR)
+CFLAGS += -I$(INCLUDE_DIR) -I$(BUILD_DIR) -I$(APPS_DIR) -I$(APPS_DIR)/common -I$(HOSTS_DIR) -I$(DEPS_DIR) -I$(TEST_DIR)
 CFLAGS += '-DASM_STDLIB_DIR="$(CURDIR)/$(STDLIB_DIR)"'
 CFLAGS += -MMD -MP -fPIC
 LDFLAGS +=

@@ -27,9 +27,15 @@ python3 -m http.server 8000 --directory build
 # open http://localhost:8000/0xvm-wasm.html
 ```
 
-The browser page loads `snake.rom` by default and accepts `?rom=URL` or a local
-ROM file. `make wasm` also writes `build/typography.rom`, so
-`0xvm-wasm.html?rom=typography.rom` runs the graphical typography example. Its
-Console is a text panel; Screen and Controller map to a canvas and keyboard
-events. Both graphical hosts present a frame only on `VM_SCREEN_DRAW`; `CLEAR`
-and `PIXEL` update an offscreen framebuffer.
+All three hosts boot the built-in `boot.rom` when no `-f` file is given. The
+browser page embeds that ROM in the WASM module, so startup needs no separate
+fetch; the native CLI and SDL hosts load the same baked bytes. A local ROM file
+can still be selected in the page or passed with `-f`. The page's Console is a
+text panel; Screen and Controller map to a canvas and keyboard events. Both
+graphical hosts present a frame only on `VM_SCREEN_DRAW`; `CLEAR` and `PIXEL`
+update an offscreen framebuffer.
+
+`build/boot_rom.h` is generated from `build/boot.rom` by
+`scripts/embed_rom.py`. Since `boot.rom` is assembled from `examples/boot.asm`,
+the typography sources, and the standard library, changing any of those inputs
+regenerates the header and rebuilds every host.

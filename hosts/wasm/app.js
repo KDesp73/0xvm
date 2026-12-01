@@ -17,7 +17,7 @@
     'VM_ERR_BAD_LOCAL'
   ];
 
-  const DEFAULT_ROM = 'boot.rom';
+  const BOOT_ROM_NAME = 'boot.rom';
 
   const canvas = document.getElementById('screen');
   const ctx = canvas.getContext('2d');
@@ -151,6 +151,8 @@
 
     const api = {
       init: mod.cwrap('vmw_init', 'number', ['number', 'number']),
+      bootRomPtr: mod.cwrap('vmw_boot_rom', 'number', []),
+      bootRomLen: mod.cwrap('vmw_boot_rom_len', 'number', []),
       load: mod.cwrap('vmw_load', 'number', ['array', 'number']),
       run: mod.cwrap('vmw_run', 'number', ['number']),
       ticks: mod.cwrap('vmw_ticks', 'number', []),
@@ -182,15 +184,15 @@
       canvas.focus();
     }
 
-    async function loadRomUrl(url) {
-      try {
-        // ROMs are rebuilt often while developing; never serve a cached copy.
-        const response = await fetch(url, { cache: 'no-store' });
-        if (!response.ok) throw new Error(String(response.status));
-        load(Array.from(new Uint8Array(await response.arrayBuffer())), url);
-      } catch (err) {
-        setStatus(`Could not load ${url}; choose a ROM file`, 'error');
+    /* The boot ROM is baked into the WASM module, so startup needs no fetch. */
+    function loadBootRom() {
+      const ptr = api.bootRomPtr();
+      const len = api.bootRomLen();
+      if (!ptr || len <= 0) {
+        setStatus('Built-in boot ROM unavailable', 'error');
+        return;
       }
+      load(Array.from(mod.HEAPU8.slice(ptr, ptr + len)), BOOT_ROM_NAME);
     }
 
     function markSize() {
@@ -287,7 +289,7 @@
 
     window.addEventListener('beforeunload', () => api.quit());
 
-    await loadRomUrl(DEFAULT_ROM);
+    loadBootRom();
 
     requestAnimationFrame(pump);
   }

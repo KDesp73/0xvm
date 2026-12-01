@@ -18,6 +18,7 @@ Optional SDL3 and browser hosts are built when their toolchains are installed.
 ```sh
 ./build/0xvm -f examples/counter.asm
 ./build/0xvm -t -f examples/gcd.asm
+./build/0xvm              # built-in boot ROM when no file is given
 ```
 
 Assemble and inspect a ROM:
@@ -32,6 +33,7 @@ Run a graphical example:
 
 ```sh
 make sdl
+./build/0xvm-sdl          # built-in boot ROM when no file is given
 ./build/0xvm-sdl -f examples/snake.asm
 ./build/0xvm-sdl -f examples/paint.asm
 ./build/0xvm-sdl -f examples/typography.asm

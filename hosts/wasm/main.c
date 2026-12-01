@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "vm.h"
+#include "boot_rom.h"
 
 /* Implemented by hosts/wasm/library.js. */
 extern void vmw_js_screen_init(int width, int height);
@@ -307,6 +308,18 @@ static VmStatus web_write(void *ctx, VmState *vm, uint8_t port, int64_t value)
 }
 
 /* ------------------------------------------------------------- public API */
+
+/* The baked boot ROM lives in this module so the browser page needs no
+ * separate boot.rom fetch. JS copies the bytes out of linear memory. */
+EMSCRIPTEN_KEEPALIVE const uint8_t *vmw_boot_rom(void)
+{
+    return BOOT_ROM;
+}
+
+EMSCRIPTEN_KEEPALIVE int vmw_boot_rom_len(void)
+{
+    return (int)sizeof BOOT_ROM;
+}
 
 static void reset_runtime(void)
 {

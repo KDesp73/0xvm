@@ -56,6 +56,8 @@ const mod = await create0xvm({
 
 const api = {
   init: mod.cwrap('vmw_init', 'number', ['number', 'number']),
+  bootRomPtr: mod.cwrap('vmw_boot_rom', 'number', []),
+  bootRomLen: mod.cwrap('vmw_boot_rom_len', 'number', []),
   load: mod.cwrap('vmw_load', 'number', ['array', 'number']),
   run: mod.cwrap('vmw_run', 'number', ['number']),
   ticks: mod.cwrap('vmw_ticks', 'number', []),
@@ -80,6 +82,14 @@ if (!resized || resized[0] !== 1024 || resized[1] !== 768) {
   fail('screen resize was not passed to the JS host');
 }
 if (api.init(320, 240) !== 0) fail('restore init failed');
+
+const bakedPtr = api.bootRomPtr();
+const bakedLen = api.bootRomLen();
+if (bakedPtr <= 0 || bakedLen < 16) fail('baked boot ROM is missing');
+const bakedMagic = Array.from(mod.HEAPU8.slice(bakedPtr, bakedPtr + 4),
+  (byte) => String.fromCharCode(byte)).join('');
+if (bakedMagic !== 'VMIM') fail(`baked boot ROM has bad magic: ${bakedMagic}`);
+console.log(`wasm baked boot ROM: ${bakedLen} bytes`);
 
 const rom = Array.from(readFileSync(romPath));
 let status = api.load(rom, rom.length);

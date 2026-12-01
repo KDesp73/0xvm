@@ -33,22 +33,22 @@ $(BUILD_DIR)/host.o: $(APPS_DIR)/common/host.c $(APPS_DIR)/common/host.h | $(BUI
 ifneq ($(SDL_HOST),)
 $(SDL_HOST): CFLAGS += $(SDL3_CFLAGS)
 $(SDL_HOST): LDFLAGS += $(SDL3_LIBS)
-$(SDL_HOST): $(HOSTS_DIR)/sdl3/main.c $(COMMON_OBJ) $(LIB_STATIC) | $(BUILD_DIR)
+$(SDL_HOST): $(HOSTS_DIR)/sdl3/main.c $(BOOT_HDR) $(COMMON_OBJ) $(LIB_STATIC) | $(BUILD_DIR)
 	@echo "[INFO] Building SDL3 host"
 	$(CC) $(CFLAGS) -c $< -o $(BUILD_DIR)/app_0xvm-sdl.o
 	$(CC) $(BUILD_DIR)/app_0xvm-sdl.o $(COMMON_OBJ) $(LIB_STATIC) -o $@ $(LDFLAGS)
 endif
 
 ifeq ($(EMCC_FOUND),yes)
-$(WASM_JS): $(SRC) $(WASM_DIR)/main.c $(WASM_DIR)/library.js $(INCLUDE_DIR)/vm.h | $(BUILD_DIR)
+$(WASM_JS): $(SRC) $(WASM_DIR)/main.c $(WASM_DIR)/library.js $(INCLUDE_DIR)/vm.h $(BOOT_HDR) | $(BUILD_DIR)
 	@echo "[INFO] Building browser/WASM host"
 	$(EMCC) $(SRC) $(WASM_DIR)/main.c --js-library $(WASM_DIR)/library.js \
-		-I$(INCLUDE_DIR) -O2 --no-entry \
+		-I$(INCLUDE_DIR) -I$(BUILD_DIR) -O2 --no-entry \
 		-sMODULARIZE=1 -sEXPORT_NAME=create0xvm \
 		-sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 \
 		-sSTACK_SIZE=65536 \
 		-sEXPORTED_RUNTIME_METHODS='["ccall","cwrap","HEAPU8"]' \
-		-sEXPORTED_FUNCTIONS='["_vmw_init","_vmw_load","_vmw_run","_vmw_step","_vmw_status","_vmw_ticks","_vmw_ip","_vmw_sp","_vmw_peek8","_vmw_push_key","_vmw_request_quit","_vmw_console_input","_vmw_set_debug"]' \
+		-sEXPORTED_FUNCTIONS='["_vmw_init","_vmw_load","_vmw_run","_vmw_step","_vmw_status","_vmw_ticks","_vmw_ip","_vmw_sp","_vmw_peek8","_vmw_push_key","_vmw_request_quit","_vmw_console_input","_vmw_set_debug","_vmw_boot_rom","_vmw_boot_rom_len"]' \
 		-o $@
 
 $(WASM_APP): $(WASM_DIR)/app.js | $(BUILD_DIR)
@@ -68,7 +68,7 @@ $(LIB_SHARED): $(OBJ) | $(BUILD_DIR)
 
 .PRECIOUS: $(OBJ) $(TEST_OBJ) $(COMMON_OBJ) $(DB_OBJ)
 
-$(CLI_HOST): $(CLI_HOST_SRC) $(COMMON_OBJ) $(LIB_STATIC) | $(BUILD_DIR)
+$(CLI_HOST): $(CLI_HOST_SRC) $(BOOT_HDR) $(COMMON_OBJ) $(LIB_STATIC) | $(BUILD_DIR)
 	@echo "[INFO] Building CLI host"
 	$(CC) $(CFLAGS) -c $< -o $(BUILD_DIR)/app_0xvm.o
 	$(CC) $(BUILD_DIR)/app_0xvm.o $(COMMON_OBJ) $(LIB_STATIC) -o $@ $(LDFLAGS)
