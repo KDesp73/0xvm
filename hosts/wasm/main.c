@@ -33,6 +33,9 @@ typedef struct {
     bool debug;
     bool quit;
 
+    int mouse_x, mouse_y;      /* pointer position in framebuffer pixels */
+    uint32_t mouse_buttons;    /* VM_MOUSE_* bitmask */
+
     int64_t keys[WEB_KEY_CAP];
     size_t key_head, key_len;
 
@@ -201,6 +204,15 @@ static VmStatus web_read(void *ctx, VmState *vm, uint8_t port, int64_t *out)
         case VM_CONTROLLER_QUIT:
             *out = d->quit ? 1 : 0;
             return VM_OK;
+        case VM_CONTROLLER_MOUSE_X:
+            *out = d->mouse_x;
+            return VM_OK;
+        case VM_CONTROLLER_MOUSE_Y:
+            *out = d->mouse_y;
+            return VM_OK;
+        case VM_CONTROLLER_MOUSE_BUTTONS:
+            *out = (int64_t)d->mouse_buttons;
+            return VM_OK;
 
         case VM_TIMER_MS:
             *out = (int64_t)vmw_js_now_ms();
@@ -334,6 +346,9 @@ static void reset_runtime(void)
     g_web.gets_max = 0u;
     g_web.gets_len = 0u;
     g_web.quit = false;
+    g_web.mouse_x = 0;
+    g_web.mouse_y = 0;
+    g_web.mouse_buttons = 0u;
     g_web.sleep_requested = false;
     vmw_js_timer_reset();
 }
@@ -423,6 +438,14 @@ EMSCRIPTEN_KEEPALIVE void vmw_push_key(int code)
     if (!g_ready || code == 0 || g_web.key_len >= WEB_KEY_CAP) return;
     g_web.keys[(g_web.key_head + g_web.key_len) % WEB_KEY_CAP] = (int64_t)code;
     g_web.key_len++;
+}
+
+EMSCRIPTEN_KEEPALIVE void vmw_set_mouse(int x, int y, int buttons)
+{
+    if (!g_ready) return;
+    g_web.mouse_x = x;
+    g_web.mouse_y = y;
+    g_web.mouse_buttons = (uint32_t)buttons;
 }
 
 EMSCRIPTEN_KEEPALIVE void vmw_request_quit(void)

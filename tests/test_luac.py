@@ -327,6 +327,9 @@ class LuacTests(unittest.TestCase):
             'clear()\n'
             'print(read_key())\n'
             'print(quit_requested())\n'
+            'print(mouse_x())\n'
+            'print(mouse_y())\n'
+            'print(mouse_buttons())\n'
             'print(now_ms())\n'
             'sleep(20)',
             'devices.lua',
@@ -341,6 +344,9 @@ class LuacTests(unittest.TestCase):
         self.assertIn('    DRAW\n    CLEAR\n', asm)
         self.assertIn('    READ_KEY\n    PRINT', asm)
         self.assertIn('    QUIT_REQUESTED\n    PRINT', asm)
+        self.assertIn('    READ_MOUSE_X\n    PRINT', asm)
+        self.assertIn('    READ_MOUSE_Y\n    PRINT', asm)
+        self.assertIn('    READ_MOUSE_BUTTONS\n    PRINT', asm)
         self.assertIn('    NOW_MS\n    PRINT', asm)
         self.assertIn('    PUSH 20\n    DEO 0x41', asm)
 

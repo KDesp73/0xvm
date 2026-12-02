@@ -160,6 +160,10 @@
       pushKey(code) {
         mod.ccall('vmw_push_key', null, ['number'], [code]);
       },
+      setMouse(x, y, buttons) {
+        mod.ccall('vmw_set_mouse', null, ['number', 'number', 'number'],
+                  [x, y, buttons]);
+      },
       quit() {
         mod.ccall('vmw_request_quit', null, [], []);
       },
@@ -171,12 +175,15 @@
     let running = false;
     let romBytes = null;
     let romName = '';
+    let mouseButtons = 0;
 
     function load(bytes, name) {
       running = false;
       romBytes = bytes;
       romName = name;
+      mouseButtons = 0;
       api.init(screenW, screenH);
+      api.setMouse(0, 0, 0);
       consoleEl.textContent = '';
       const st = api.load(bytes, bytes.length);
       setStatus(`${name}: ${STATUS_NAMES[st] || 'UNKNOWN'}`, statusState(st));
@@ -334,6 +341,48 @@
         api.pushKey(code);
         event.preventDefault();
       }
+    });
+
+    /* Pointer input is reported in framebuffer pixels, mirroring SDL3. */
+    function canvasPoint(event) {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      return {
+        x: Math.floor((event.clientX - rect.left) * screenW / rect.width),
+        y: Math.floor((event.clientY - rect.top) * screenH / rect.height)
+      };
+    }
+
+    function pointerButtons(event) {
+      return event.buttons & 7;
+    }
+
+    canvas.addEventListener('pointermove', (event) => {
+      const p = canvasPoint(event);
+      if (!p) return;
+      mouseButtons = pointerButtons(event);
+      api.setMouse(p.x, p.y, mouseButtons);
+    });
+
+    canvas.addEventListener('pointerdown', (event) => {
+      const p = canvasPoint(event);
+      if (!p) return;
+      canvas.focus();
+      mouseButtons = pointerButtons(event);
+      api.setMouse(p.x, p.y, mouseButtons);
+      event.preventDefault();
+    });
+
+    canvas.addEventListener('pointerup', (event) => {
+      const p = canvasPoint(event);
+      if (!p) return;
+      mouseButtons = pointerButtons(event);
+      api.setMouse(p.x, p.y, mouseButtons);
+    });
+
+    canvas.addEventListener('pointerleave', () => {
+      mouseButtons = 0;
+      api.setMouse(0, 0, 0);
     });
 
     window.addEventListener('beforeunload', () => api.quit());

@@ -45,7 +45,8 @@ the same target.
   separate fetch. Native hosts load the same baked bytes.
 - Native hosts take a ROM with `-f`. The browser page also lets you pick a local
   ROM file.
-- The browser maps Screen to a canvas and Controller to keyboard events. SDL3
+- The browser maps Screen to a canvas and Controller to keyboard and pointer
+  events. Pointer coordinates are reported in framebuffer pixels. SDL3
   and browser hosts present an initial blank frame at startup; after that, they
   present only when a program writes `VM_SCREEN_DRAW`. `CLEAR` and `PIXEL`
   update an offscreen framebuffer.

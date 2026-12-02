@@ -18,6 +18,35 @@
 #define CLI_IMPLEMENTATION
 #include "io/cli.h"
 
+/*
+ * The Wayland/GTK/libdecor and Mesa/EGL stacks keep process-lifetime caches
+ * that LeakSanitizer reports as leaks even after SDL_Quit. Suppress those
+ * third-party allocations so ASan runs stay focused on 0xvm's own memory.
+ */
+#if defined(__SANITIZE_ADDRESS__)
+#define VM_ASAN_ENABLED 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define VM_ASAN_ENABLED 1
+#endif
+#endif
+
+#ifdef VM_ASAN_ENABLED
+const char *__lsan_default_suppressions(void);
+const char *__lsan_default_suppressions(void)
+{
+    return "leak:libfontconfig\n"
+           "leak:libpango\n"
+           "leak:libgtk\n"
+           "leak:libdecor\n"
+           "leak:libglib\n"
+           "leak:libgobject\n"
+           "leak:libgio\n"
+           "leak:SDL_EGL_LoadLibrary\n"
+           "leak:SDL_GL_LoadLibrary\n";
+}
+#endif
+
 /* ------------------------------------------------------------ SDL devices */
 
 typedef struct {
@@ -29,6 +58,8 @@ typedef struct {
     int width, height;
     Uint32 color;
     int64_t key;        /* queued key-down, consumed by VM_CONTROLLER_KEY */
+    int mouse_x, mouse_y;  /* pointer position in framebuffer pixels */
+    uint32_t mouse_buttons; /* VM_MOUSE_* bitmask */
     bool quit;          /* set by a window-close event */
     bool sleep_requested; /* ROM asked the host to wait; handled by run loop */
     int sleep_ms;
@@ -62,6 +93,25 @@ static int64_t map_control_key(SDL_Keycode key)
     }
 }
 
+static uint32_t map_mouse_buttons(Uint32 state)
+{
+    uint32_t mask = 0u;
+    if (state & SDL_BUTTON_LMASK) mask |= VM_MOUSE_LEFT;
+    if (state & SDL_BUTTON_RMASK) mask |= VM_MOUSE_RIGHT;
+    if (state & SDL_BUTTON_MMASK) mask |= VM_MOUSE_MIDDLE;
+    return mask;
+}
+
+static uint32_t map_mouse_button(Uint8 button)
+{
+    switch (button) {
+        case SDL_BUTTON_LEFT:   return VM_MOUSE_LEFT;
+        case SDL_BUTTON_RIGHT:  return VM_MOUSE_RIGHT;
+        case SDL_BUTTON_MIDDLE: return VM_MOUSE_MIDDLE;
+        default:                return 0u;
+    }
+}
+
 static inline uint64_t mono_ns(void)
 {
     struct timespec ts;
@@ -83,6 +133,22 @@ static void sdl_handle_event(SdlDevice *d, const SDL_Event *event)
             unsigned char ch = (unsigned char)text[0];
             if (ch >= 32u && ch <= 126u) d->key = (int64_t)ch;
         }
+    } else if (event->type == SDL_EVENT_MOUSE_MOTION) {
+        d->mouse_x = (int)event->motion.x;
+        d->mouse_y = (int)event->motion.y;
+        d->mouse_buttons = map_mouse_buttons(event->motion.state);
+    } else if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+               event->type == SDL_EVENT_MOUSE_BUTTON_UP) {
+        uint32_t bit = map_mouse_button(event->button.button);
+        d->mouse_x = (int)event->button.x;
+        d->mouse_y = (int)event->button.y;
+        if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+            d->mouse_buttons |= bit;
+        else
+            d->mouse_buttons &= ~bit;
+    } else if (event->type == SDL_EVENT_WINDOW_MOUSE_LEAVE ||
+               event->type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+        d->mouse_buttons = 0u;
     }
 }
 
@@ -205,6 +271,15 @@ static VmStatus sdl_read(void *ctx, VmState *vm, uint8_t port, int64_t *out)
         case VM_CONTROLLER_QUIT:
             *out = d->quit ? 1 : 0;
             return VM_OK;
+        case VM_CONTROLLER_MOUSE_X:
+            *out = d->mouse_x;
+            return VM_OK;
+        case VM_CONTROLLER_MOUSE_Y:
+            *out = d->mouse_y;
+            return VM_OK;
+        case VM_CONTROLLER_MOUSE_BUTTONS:
+            *out = (int64_t)d->mouse_buttons;
+            return VM_OK;
         case VM_TIMER_MS:
             *out = (int64_t)(SDL_GetTicks() - d->start_ms);
             return VM_OK;
@@ -264,7 +339,7 @@ static int sdl_device_add(VmHost *host, SdlDevice *d)
 {
     if (host_add(host, VM_SCREEN_WIDTH, VM_SCREEN_CLEAR, d,
                  sdl_read, sdl_write) != 0) return -1;
-    if (host_add(host, VM_CONTROLLER_KEY, VM_CONTROLLER_QUIT, d,
+    if (host_add(host, VM_CONTROLLER_KEY, VM_CONTROLLER_MOUSE_BUTTONS, d,
                  sdl_read, sdl_write) != 0) return -1;
     if (host_add(host, VM_TIMER_MS, 0x41u, d,
                  sdl_read, sdl_write) != 0) return -1;

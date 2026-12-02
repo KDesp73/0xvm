@@ -51,6 +51,9 @@ INTRINSIC_ARITY = {
     'clear': 0,
     'read_key': 0,
     'quit_requested': 0,
+    'mouse_x': 0,
+    'mouse_y': 0,
+    'mouse_buttons': 0,
     'now_ms': 0,
     'sleep': 1,
 }
@@ -63,10 +66,15 @@ INTRINSIC_INCLUDE = {
     'clear': 'screen.asm',
     'read_key': 'controller.asm',
     'quit_requested': 'controller.asm',
+    'mouse_x': 'controller.asm',
+    'mouse_y': 'controller.asm',
+    'mouse_buttons': 'controller.asm',
     'now_ms': 'timer.asm',
 }
 
-VALUE_INTRINSICS = {'read_key', 'quit_requested', 'now_ms'}
+VALUE_INTRINSICS = {
+    'read_key', 'quit_requested', 'mouse_x', 'mouse_y', 'mouse_buttons', 'now_ms'
+}
 
 STRING_BINDINGS = {
     'print_str': 1,
@@ -305,6 +313,12 @@ class Codegen:
             self.emit_instr('READ_KEY')
         elif name == 'quit_requested':
             self.emit_instr('QUIT_REQUESTED')
+        elif name == 'mouse_x':
+            self.emit_instr('READ_MOUSE_X')
+        elif name == 'mouse_y':
+            self.emit_instr('READ_MOUSE_Y')
+        elif name == 'mouse_buttons':
+            self.emit_instr('READ_MOUSE_BUTTONS')
         elif name == 'now_ms':
             self.emit_instr('NOW_MS')
         elif name == 'screen_size':

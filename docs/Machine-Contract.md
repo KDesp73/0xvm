@@ -238,6 +238,9 @@ like SDL3:
 | `0x25` | `VM_SCREEN_CLEAR` | write | fill with the current colour (value ignored) |
 | `0x30` | `VM_CONTROLLER_KEY` | read | next key-down, `0` if none (consumes) |
 | `0x31` | `VM_CONTROLLER_QUIT` | read | `1` after a window-close request |
+| `0x32` | `VM_CONTROLLER_MOUSE_X` | read | pointer `x` in framebuffer pixels |
+| `0x33` | `VM_CONTROLLER_MOUSE_Y` | read | pointer `y` in framebuffer pixels |
+| `0x34` | `VM_CONTROLLER_MOUSE_BUTTONS` | read | button bitmask: `0x01` left, `0x02` right, `0x04` middle |
 | `0x40` | `VM_TIMER_MS` | read | milliseconds since host start |
 
 `VM_SYS_CAPS` returns a bitmask of `VM_CAPS_CONSOLE` (`0x01`),

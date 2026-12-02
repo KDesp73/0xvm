@@ -398,6 +398,9 @@ pass labels or indices when sharing text across functions.
 | `clear()` | 0 | fill with current colour | `screen.asm` |
 | `read_key()` | 0 | next Controller code, `0` if none | `controller.asm` |
 | `quit_requested()` | 0 | `1` after close request | `controller.asm` |
+| `mouse_x()` | 0 | pointer `x` in framebuffer pixels | `controller.asm` |
+| `mouse_y()` | 0 | pointer `y` in framebuffer pixels | `controller.asm` |
+| `mouse_buttons()` | 0 | button bitmask (`0x01` left, `0x02` right, `0x04` middle) | `controller.asm` |
 | `now_ms()` | 0 | milliseconds since host start | `timer.asm` |
 | `sleep(ms)` | 1 | host sleep / wait request | direct `DEO 0x41` |
 
@@ -416,6 +419,11 @@ if quit_requested() == 1 then
     print("bye")
 elseif key == 7 then
     print("escape")
+end
+
+if (mouse_buttons() & 1) == 1 then
+    plot(mouse_x(), mouse_y())
+    draw()
 end
 ```
 
@@ -483,6 +491,7 @@ memory and a transparent assembly output.
 | --- | --- |
 | `examples/typography.lua` | full graphical text editor with data tables and intrinsics |
 | `examples/raycaster.lua` | first-person maze explorer with DDA raycasting |
+| `examples/game-of-life.lua` | Conway's Game of Life with mouse editing and an adaptive grid |
 | `tests/lua/smoke.lua` | basic statements, loops, and output |
 | `tests/lua/functions.lua` | forward calls, recursion, statement calls, locals |
 | `tests/lua/control.lua` | `if`/`elseif`, `while`, `for`, `break`, `continue` |

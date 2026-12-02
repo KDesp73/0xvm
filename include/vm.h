@@ -57,6 +57,12 @@ struct VmState;
 /* Device 3: Controller (optional host-provided device). */
 #define VM_CONTROLLER_KEY    0x30u  /* read: next key-down, 0 if none (consumes) */
 #define VM_CONTROLLER_QUIT   0x31u  /* read: 1 after a window-close request */
+#define VM_CONTROLLER_MOUSE_X 0x32u /* read: pointer x in framebuffer pixels */
+#define VM_CONTROLLER_MOUSE_Y 0x33u /* read: pointer y in framebuffer pixels */
+#define VM_CONTROLLER_MOUSE_BUTTONS 0x34u /* read: button bitmask */
+#define VM_MOUSE_LEFT        0x01u  /* left mouse button */
+#define VM_MOUSE_RIGHT       0x02u  /* right mouse button */
+#define VM_MOUSE_MIDDLE      0x04u  /* middle mouse button */
 
 /* Device 4: Timer (optional host-provided device). */
 #define VM_TIMER_MS          0x40u  /* read: milliseconds since host start */

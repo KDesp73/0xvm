@@ -362,7 +362,7 @@ constant (for example `STD_ARITH`) before including it, then define your own.
 | `console.asm` | `PRINT_CHAR`, `PRINT`, `FPRINT`, `READ_INT`, `PRINT_STR`, `READ_STR` |
 | `ports.asm` | `SYS_*`, `CAPS_*`, `CONSOLE_*`, `SCREEN_*`, `CONTROLLER_*`, `TIMER_*` constants |
 | `screen.asm` | `SCREEN_SIZE`, `SET_COLOR`, `PLOT_XY`, `PLOT`, `DRAW`, `CLEAR` |
-| `controller.asm` | `READ_KEY`, `QUIT_REQUESTED` |
+| `controller.asm` | `READ_KEY`, `QUIT_REQUESTED`, `READ_MOUSE_X`, `READ_MOUSE_Y`, `READ_MOUSE_BUTTONS` |
 | `timer.asm` | `NOW_MS` |
 | `mem.asm` | `MEMCPY`, `MEMSET`, `MEMZERO`, `MEMCMP` |
 | `strings.asm` | `STRCPY`, `STRCMP`, `STREQUAL`, `STRCAT`, `STRSLICE`, `STRFIND`, `STRCHR`, `STRLENZ` |
@@ -418,6 +418,9 @@ Optional devices:
 | `0x25` | `SCREEN_CLEAR` | write | fill with the current colour (value ignored) |
 | `0x30` | `CONTROLLER_KEY` | read | next key-down, `0` if none (consumes) |
 | `0x31` | `CONTROLLER_QUIT` | read | `1` after a close request |
+| `0x32` | `CONTROLLER_MOUSE_X` | read | pointer `x` in framebuffer pixels |
+| `0x33` | `CONTROLLER_MOUSE_Y` | read | pointer `y` in framebuffer pixels |
+| `0x34` | `CONTROLLER_MOUSE_BUTTONS` | read | button bitmask (`MOUSE_LEFT` `0x01`, `MOUSE_RIGHT` `0x02`, `MOUSE_MIDDLE` `0x04`) |
 | `0x40` | `TIMER_MS` | read | milliseconds since host start |
 
 Reads are synchronous, but only `CONSOLE_GETC`, `CONSOLE_GETI`, and
