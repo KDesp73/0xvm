@@ -1,6 +1,8 @@
 # 0xvm
 
-> A small, standalone C stack VM.
+0xvm is a small stack-based virtual machine written in C. It has its own
+assembly language, tools, and optional graphical hosts. You can write a program,
+assemble it into a ROM, and run it in a terminal, a window, or a browser.
 
 ![logo](./assets/boot.rom.png)
 
@@ -87,13 +89,15 @@ make bench
 make bench-compare
 ```
 
-## More information
+## Documentation
 
-- [Host notes](hosts/README.md)
-- [Design language](docs/Design-Language.md)
-- [Assembly language](docs/Assembly-Language.md)
-- [Lua subset](docs/Lua-Subset.md)
-- [Machine contract](docs/Machine-Contract.md)
-- [VM implementation](docs/VM-Implementation.md)
-- [Compiler design](docs/Compiler-Design.md)
-- [Roadmap](docs/Roadmap.md)
+- [Assembly language](docs/Assembly-Language.md) - write programs for 0xvm
+- [Lua subset](docs/Lua-Subset.md) - compile a small Lua-like language to
+  assembly
+- [Machine contract](docs/Machine-Contract.md) - the VM ABI and ROM format
+- [VM implementation](docs/VM-Implementation.md) - how the core works internally
+- [Hosts](hosts/README.md) - the CLI, SDL3, and browser hosts
+- [Compiler design](docs/Compiler-Design.md) - how the Lua compiler is
+  structured
+- [Design language](docs/Design-Language.md) - visual style for hosts and ROMs
+- [Roadmap](docs/Roadmap.md) - what's done and what's next

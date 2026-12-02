@@ -1,19 +1,23 @@
 # Hosts
 
-Executable front ends live here. They link against the same `lib0xvm` core and
-the shared tools/Console helpers in `apps/common/`; none of them add code to the
-VM core or change the v2 ABI.
+> Executable front ends for 0xvm.
 
-| Directory | Binary/assets | Devices |
+Hosts run the same VM core and ROM format, but offer different ways to interact
+with a program. They all share the core library and Console behavior. None add
+VM opcodes or change the v2 ABI.
+
+## 1. Available hosts
+
+| Directory | Binary or assets | Devices |
 | --- | --- | --- |
-| `cli/` | `build/0xvm` | System, Console over terminal stdin/stdout |
+| `cli/` | `build/0xvm` | System and Console over terminal stdin/stdout |
 | `sdl3/` | `build/0xvm-sdl` | System, Console, Screen, Controller, timer |
-| `wasm/` | `build/0xvm-wasm.js`, `build/0xvm-wasm.wasm`, `build/0xvm-wasm.html` | System, Console, Screen, Controller, timer in a browser |
+| `wasm/` | `build/0xvm-wasm.js`, `build/0xvm-wasm.wasm`, `build/0xvm-wasm.html` | System, Console, Screen, Controller, timer in the browser |
 
-Build and run:
+## 2. Build and run
 
 ```sh
-make                         # help
+make                         # list targets
 make all                     # build every available host
 make sdl                     # build only the SDL3 host
 make wasm                    # build only the browser host
@@ -28,19 +32,23 @@ python3 -m http.server 8000 --directory build
 # or http://localhost:8000/0xvm-wasm.html for the bare host
 ```
 
-`make wasm` also generates `build/index.html` from `site/index.html`,
+`make wasm` also builds `build/index.html` from `site/index.html`,
 `build/0xvm-embed.html` from `site/host.html`, and copies the boot screen image
-into `build/`. The showcase embeds the trimmed host view: screen, run controls,
-ROM buttons, and console, without the bare page's header or centered container.
-Its ROM buttons load the examples built by the same target.
+into `build/`. The showcase uses a trimmed host view with the screen, run
+controls, ROM buttons, and console. Its ROM buttons load the examples built by
+the same target.
 
-All three hosts boot the built-in `boot.rom` when no `-f` file is given. The
-browser page embeds that ROM in the WASM module, so startup needs no separate
-fetch; the native CLI and SDL hosts load the same baked bytes. A local ROM file
-can still be selected in the page or passed with `-f`. The page's Console is a
-text panel; Screen and Controller map to a canvas and keyboard events. Both
-graphical hosts present a frame only on `VM_SCREEN_DRAW`; `CLEAR` and `PIXEL`
-update an offscreen framebuffer.
+## 3. Behavior notes
+
+- All three hosts boot the built-in `boot.rom` when no `-f` file is given.
+- The browser host embeds `boot.rom` in the WASM module, so startup needs no
+  separate fetch. Native hosts load the same baked bytes.
+- Native hosts take a ROM with `-f`. The browser page also lets you pick a local
+  ROM file.
+- The browser maps Screen to a canvas and Controller to keyboard events. SDL3
+  and browser hosts present an initial blank frame at startup; after that, they
+  present only when a program writes `VM_SCREEN_DRAW`. `CLEAR` and `PIXEL`
+  update an offscreen framebuffer.
 
 `build/boot_rom.h` is generated from `build/boot.rom` by
 `scripts/embed_rom.py`. Since `boot.rom` is assembled from `examples/boot.asm`,
