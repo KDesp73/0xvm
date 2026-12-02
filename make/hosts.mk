@@ -4,7 +4,7 @@
 
 .PHONY: wasm showcase
 ifeq ($(EMCC_FOUND),yes)
-wasm: $(WASM_JS) $(WASM_APP) $(WASM_HTML) $(SHOWCASE_HTML) $(SHOWCASE_HOST_HTML) $(SHOWCASE_ASSETS) $(DOCS_HTML) $(BOOT_ROM) $(SNAKE_ROM) $(TYPOGRAPHY_ROM) $(LUA_TYPOGRAPHY_ROM) $(LUA_RAYCASTER_ROM) ## Build the browser/WASM host, showcase, docs, and example ROMs
+wasm: $(WASM_JS) $(WASM_APP) $(WASM_HTML) $(SHOWCASE_HTML) $(SHOWCASE_HOST_HTML) $(SHOWCASE_ASSETS) $(DOCS_HTML) $(BOOT_ROM) $(SNAKE_ROM) $(TYPOGRAPHY_ROM) $(LUA_TYPOGRAPHY_ROM) $(LUA_RAYCASTER_ROM) $(GAME_OF_LIFE_ROM) ## Build the browser/WASM host, showcase, docs, and example ROMs
 
 showcase: wasm ## Build the single-page showcase site (same output as make wasm)
 else

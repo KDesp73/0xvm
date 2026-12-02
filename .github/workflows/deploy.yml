@@ -45,7 +45,7 @@ jobs:
       - name: Verify build output
         run: |
           test -d build
-          for f in 0xvm-app.js 0xvm-embed.html 0xvm-wasm.js 0xvm-wasm.wasm boot.rom boot.rom.png docs index.html lua-raycaster.rom snake.rom typography.rom; do
+          for f in 0xvm-app.js 0xvm-embed.html 0xvm-wasm.js 0xvm-wasm.wasm boot.rom boot.rom.png docs index.html lua-raycaster.rom snake.rom typography.rom game-of-life.rom; do
             test -e "build/$f" || { echo "Missing build/$f"; exit 1; }
           done
 

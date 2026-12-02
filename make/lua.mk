@@ -76,6 +76,14 @@ $(LUA_RAYCASTER_WASM_ASM): $(LUA_RAYCASTER_WASM_SRC) $(LUAC_MODULES) $(PYPROJECT
 	@echo "[INFO] Compiling Lua raycaster browser source"
 	@python3 -m luac compile $< -o $@
 
+$(GAME_OF_LIFE_ASM): $(GAME_OF_LIFE_SRC) $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
+	@echo "[INFO] Compiling Lua game of life source"
+	@python3 -m luac compile $< -o $@ -m $(BUILD_DIR)/game-of-life.lumap
+
+$(GAME_OF_LIFE_ROM): $(GAME_OF_LIFE_ASM) $(BUILD_DIR)/0xasm
+	@echo "[INFO] Assembling Lua game of life ROM"
+	@./$(BUILD_DIR)/0xasm -f $< -o $@
+
 .PHONY: lua-device-check
 ifeq ($(SDL_HOST),)
 lua-device-check: $(LUA_DEVICE_SMOKE_ROM)
