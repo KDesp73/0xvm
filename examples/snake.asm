@@ -28,7 +28,7 @@ EQU GRID_Y      TILE*2      ; board starts at the box top
 EQU GRID_MARGIN TILE*3      ; box top + bottom border
 EQU FRAME_MS    80          ; ~12.5 updates/second
 EQU MAX_MOVES   0           ; 0 = unlimited; smoke builds override this
-EQU MAX_SCORE   20          ; win after 20 apples
+EQU MAX_SCORE   100         ; win after 100 apples
 EQU MAX_LEN     MAX_SCORE+1 ; score plus the original head
 EQU ARENA_CAP   1024
 
@@ -125,27 +125,107 @@ bye_text:
 
 ; Fixed-width score strings avoid guest-side numeric formatting.
 score_texts:
-    STR "SCORE 00"
-    STR "SCORE 01"
-    STR "SCORE 02"
-    STR "SCORE 03"
-    STR "SCORE 04"
-    STR "SCORE 05"
-    STR "SCORE 06"
-    STR "SCORE 07"
-    STR "SCORE 08"
-    STR "SCORE 09"
-    STR "SCORE 10"
-    STR "SCORE 11"
-    STR "SCORE 12"
-    STR "SCORE 13"
-    STR "SCORE 14"
-    STR "SCORE 15"
-    STR "SCORE 16"
-    STR "SCORE 17"
-    STR "SCORE 18"
-    STR "SCORE 19"
-    STR "SCORE 20"
+    STR "SCORE 000"
+    STR "SCORE 001"
+    STR "SCORE 002"
+    STR "SCORE 003"
+    STR "SCORE 004"
+    STR "SCORE 005"
+    STR "SCORE 006"
+    STR "SCORE 007"
+    STR "SCORE 008"
+    STR "SCORE 009"
+    STR "SCORE 010"
+    STR "SCORE 011"
+    STR "SCORE 012"
+    STR "SCORE 013"
+    STR "SCORE 014"
+    STR "SCORE 015"
+    STR "SCORE 016"
+    STR "SCORE 017"
+    STR "SCORE 018"
+    STR "SCORE 019"
+    STR "SCORE 020"
+    STR "SCORE 021"
+    STR "SCORE 022"
+    STR "SCORE 023"
+    STR "SCORE 024"
+    STR "SCORE 025"
+    STR "SCORE 026"
+    STR "SCORE 027"
+    STR "SCORE 028"
+    STR "SCORE 029"
+    STR "SCORE 030"
+    STR "SCORE 031"
+    STR "SCORE 032"
+    STR "SCORE 033"
+    STR "SCORE 034"
+    STR "SCORE 035"
+    STR "SCORE 036"
+    STR "SCORE 037"
+    STR "SCORE 038"
+    STR "SCORE 039"
+    STR "SCORE 040"
+    STR "SCORE 041"
+    STR "SCORE 042"
+    STR "SCORE 043"
+    STR "SCORE 044"
+    STR "SCORE 045"
+    STR "SCORE 046"
+    STR "SCORE 047"
+    STR "SCORE 048"
+    STR "SCORE 049"
+    STR "SCORE 050"
+    STR "SCORE 051"
+    STR "SCORE 052"
+    STR "SCORE 053"
+    STR "SCORE 054"
+    STR "SCORE 055"
+    STR "SCORE 056"
+    STR "SCORE 057"
+    STR "SCORE 058"
+    STR "SCORE 059"
+    STR "SCORE 060"
+    STR "SCORE 061"
+    STR "SCORE 062"
+    STR "SCORE 063"
+    STR "SCORE 064"
+    STR "SCORE 065"
+    STR "SCORE 066"
+    STR "SCORE 067"
+    STR "SCORE 068"
+    STR "SCORE 069"
+    STR "SCORE 070"
+    STR "SCORE 071"
+    STR "SCORE 072"
+    STR "SCORE 073"
+    STR "SCORE 074"
+    STR "SCORE 075"
+    STR "SCORE 076"
+    STR "SCORE 077"
+    STR "SCORE 078"
+    STR "SCORE 079"
+    STR "SCORE 080"
+    STR "SCORE 081"
+    STR "SCORE 082"
+    STR "SCORE 083"
+    STR "SCORE 084"
+    STR "SCORE 085"
+    STR "SCORE 086"
+    STR "SCORE 087"
+    STR "SCORE 088"
+    STR "SCORE 089"
+    STR "SCORE 090"
+    STR "SCORE 091"
+    STR "SCORE 092"
+    STR "SCORE 093"
+    STR "SCORE 094"
+    STR "SCORE 095"
+    STR "SCORE 096"
+    STR "SCORE 097"
+    STR "SCORE 098"
+    STR "SCORE 099"
+    STR "SCORE 100"
 
     JMP start
 
@@ -637,17 +717,17 @@ draw_frame:
 
     PUSH G_W
     LOAD32
-    PUSH 8                      ; "SCORE 00" is eight cells wide
+    PUSH 9                      ; "SCORE 000" is eight cells wide
     PUSH PIXEL_W
     MUL
     SUB
     PUSH TILE
     SUB
     PUSH SCORE_BUF
-    PUSH 8
+    PUSH 9
     ROT
     PUSH 0
-    PUSH 8
+    PUSH 9
     PUSH 1
     PUSH C_CANVAS
     CALL draw_text
@@ -888,10 +968,10 @@ start:
 
     PUSH SCORE_BUF
     PUSH score_texts
-    PUSH 8
+    PUSH 9
     STRCPY
     PUSH SCORE_BUF
-    PUSH 8
+    PUSH 9
     PRINT_STR
 
     CALL draw_frame
@@ -1104,13 +1184,13 @@ shift_done:
     PUSH score_texts
     PUSH G_SCORE
     LOAD32
-    PUSH 8
+    PUSH 9
     MUL
     ADD
-    PUSH 8
+    PUSH 9
     STRCPY
     PUSH SCORE_BUF
-    PUSH 8
+    PUSH 9
     PRINT_STR
 score_capped:
     CALL place_food
