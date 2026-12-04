@@ -1,9 +1,46 @@
-TODO: Linters and formatters [Linter for both 0x asm and lua source files and formatter for the assembly]
+TODO: Linters and formatters [Linter for both 0x asm and lua source files and formatter for the assembly; JSON diagnostics for editors and CI]
 DONE: Showcase site [Create a single page showcase site for the project]
 DONE: Compiler [Lua-based python compiler]
-TODO: CI/CD [github workflows for testing and building the project]
+TODO: CI/CD [github workflows for testing and building the project; macOS/Linux/Windows matrix, coverage, sanitizers, fuzzing, and nightly benchmarks]
 DONE: Styling [Common design language across all platforms and applications]
 DONE: License [License in repo and in source files]
 DONE: Simpler README.md [Shorter readme with not much technical information]
 DONE: Better docs [Improve documentation wording, styling and information]
-TODO: DEI/DEO [More IO options (mouse, sound)]
+TODO: DEI/DEO [More IO options (mouse, sound, gamepad, touch, clipboard); audio device, stdlib routines, and a tracker demo]
+
+# Authoring
+TODO: Editor integration [Tree-sitter grammar and syntax highlighting for 0x asm and the Lua subset; GitHub Linguist registration]
+TODO: Language server [LSP with hover docs, go-to-definition, completion, diagnostics, and formatting]
+TODO: Debug adapter [DAP over 0xdb with source breakpoints, stepping, and stack/RAM/port views]
+
+# Assets and build
+TODO: Asset pipeline [0xres: PNG to .chr/.icn conversion, bitmap font conversion, tilemap/sprite packing, and palette quantization]
+TODO: ROM size tooling [0xsize/0xmap with per-symbol size reports, ROM headroom, dead code/data elimination, and a peephole pass]
+TODO: Project manifest [0xvm.toml plus 0xbuild or Make/CMake helpers with watch mode]
+TODO: Packages [Manifest, lockfile, and registry/index for stdlib modules and ROM libraries]
+
+# Publishing
+TODO: Embeddable player [<0xvm-player> web component and JS API for running ROMs in web pages]
+TODO: Online playground [Browser editor with WASM assemble/run, shareable permalinks, and Run buttons in the docs]
+TODO: ROM gallery [Arcade/gallery with sidecar metadata, screenshots, tags, and remix links]
+TODO: ROM bundles [Package .rom with debug map, source map, and metadata so 0xdb works outside the repo]
+TODO: Releases [Prebuilt macOS/Linux/Windows binaries, Homebrew formula, npm package for the WASM host, versioned docs, and changelog]
+
+# Embedding
+TODO: Embedding API [Document lib0xvm; add Python/Rust/JS bindings and examples of running ROMs inside apps]
+TODO: Host SDK [Host template, device helpers, and conformance kit for third-party hosts]
+TODO: Export modes [Single-file HTML with an embedded ROM, C array header, and native launcher wrapper]
+
+# Correctness
+TODO: Conformance vectors [Language-agnostic ROM plus input to output/ticks/framebuffer-hash test vectors]
+TODO: Second emulator [Independent Python/Rust/JS implementation and differential testing]
+TODO: Fuzzing and sanitizers [Fuzz the assembler, ROM loader, and VM; run ASan/UBSan; property tests for atomic errors]
+
+# Capabilities
+TODO: Graphics blitter [Tile/sprite/blit ports and dirty-rectangle present to reduce per-pixel port cost]
+TODO: Time-travel debugger [Record/replay input traces, state snapshots, and rewind in 0xdb; within-host save states]
+
+# Hardware and community
+TODO: Hardware port [ESP32-S3/RP2040/Playdate/conference badge]
+TODO: Education [Build-a-VM course, annotated walkthrough, browser step-through visualizer, and printable opcode card]
+TODO: Community [16KB game jam, demo scene, and monthly ROM challenge]
