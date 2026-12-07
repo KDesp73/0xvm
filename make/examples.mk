@@ -15,7 +15,7 @@ $(BOOT_HDR): $(BOOT_ROM) $(EMBED_ROM_SCRIPT) | $(BUILD_DIR)
 # Smoke builds cap the otherwise indefinite screen wait.
 $(BOOT_SMOKE_SRC): $(BOOT_SRC) $(TYPOGRAPHY_SRC) | $(BUILD_DIR)
 	@{ printf 'EQU BOOT_MAX_MS 500\n'; \
-	   sed -e 's|INCLUDE "typography/|INCLUDE "../examples/typography/|' $<; \
+	   sed -e 's|INCLUDE "typography/|INCLUDE "../first-party/typography/|' $<; \
 	 } > $@
 
 $(BOOT_SMOKE_ROM): $(BOOT_SMOKE_SRC) $(TYPOGRAPHY_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm
@@ -64,14 +64,14 @@ else
 		exit 0
 endif
 
-$(SNAKE_ROM): examples/snake.asm $(TYPOGRAPHY_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm | $(BUILD_DIR)
+$(SNAKE_ROM): first-party/snake.asm $(TYPOGRAPHY_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm | $(BUILD_DIR)
 	@echo "[INFO] Building Snake ROM"
 	@./$(BUILD_DIR)/0xasm -f $< -o $@
 
-$(SNAKE_SMOKE_SRC): examples/snake.asm $(TYPOGRAPHY_SRC) | $(BUILD_DIR)
+$(SNAKE_SMOKE_SRC): first-party/snake.asm $(TYPOGRAPHY_SRC) | $(BUILD_DIR)
 	@sed -e 's/^EQU FRAME_MS    80/EQU FRAME_MS    1/' \
 	     -e 's/^EQU MAX_MOVES   0/EQU MAX_MOVES   12/' \
-	     -e 's|INCLUDE "typography/|INCLUDE "../examples/typography/|' $< > $@
+	     -e 's|INCLUDE "typography/|INCLUDE "../first-party/typography/|' $< > $@
 
 $(SNAKE_SMOKE_ROM): $(SNAKE_SMOKE_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm
 	@./$(BUILD_DIR)/0xasm -f $< -o $@
@@ -89,14 +89,14 @@ snake-check: $(SNAKE_ROM) $(SNAKE_SMOKE_ROM) $(SDL_HOST)
 		exit 0
 endif
 
-$(TYPOGRAPHY_ROM): examples/typography.asm $(TYPOGRAPHY_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm | $(BUILD_DIR)
+$(TYPOGRAPHY_ROM): first-party/typography.asm $(TYPOGRAPHY_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm | $(BUILD_DIR)
 	@echo "[INFO] Building typography ROM"
 	@./$(BUILD_DIR)/0xasm -f $< -o $@
 
 # Overrides go before the includes; constants.asm honours them via IFNDEF.
-$(TYPOGRAPHY_SMOKE_SRC): examples/typography.asm $(TYPOGRAPHY_SRC) | $(BUILD_DIR)
+$(TYPOGRAPHY_SMOKE_SRC): first-party/typography.asm $(TYPOGRAPHY_SRC) | $(BUILD_DIR)
 	@{ printf 'EQU FRAME_MS 1\nEQU MAX_FRAMES 3\n'; \
-	   sed -e 's|INCLUDE "typography/|INCLUDE "../examples/typography/|' $<; \
+	   sed -e 's|INCLUDE "typography/|INCLUDE "../first-party/typography/|' $<; \
 	 } > $@
 
 $(TYPOGRAPHY_SMOKE_ROM): $(TYPOGRAPHY_SMOKE_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm

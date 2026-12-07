@@ -456,7 +456,7 @@ this guide are callable from Lua source.
 ## 12. Source maps and debugging
 
 ```sh
-python3 -m luac compile examples/typography.lua \
+python3 -m luac compile first-party/typography.lua \
   -o build/lua-typography.asm -m build/lua-typography.lumap
 ./build/0xasm -f build/lua-typography.asm -o build/lua-typography.rom
 ./build/0xdb -f build/lua-typography.rom \
@@ -489,9 +489,9 @@ memory and a transparent assembly output.
 
 | File | Demonstrates |
 | --- | --- |
-| `examples/typography.lua` | full graphical text editor with data tables and intrinsics |
-| `examples/raycaster.lua` | first-person maze explorer with DDA raycasting |
-| `examples/game-of-life.lua` | Conway's Game of Life with mouse editing and an adaptive grid |
+| `first-party/typography.lua` | full graphical text editor with data tables and intrinsics |
+| `first-party/raycaster.lua` | first-person maze explorer with DDA raycasting |
+| `first-party/game-of-life.lua` | Conway's Game of Life with mouse editing and an adaptive grid |
 | `tests/lua/smoke.lua` | basic statements, loops, and output |
 | `tests/lua/functions.lua` | forward calls, recursion, statement calls, locals |
 | `tests/lua/control.lua` | `if`/`elseif`, `while`, `for`, `break`, `continue` |

@@ -36,9 +36,9 @@ Run a graphical example:
 ```sh
 make sdl
 ./build/0xvm-sdl          # built-in boot ROM when no file is given
-./build/0xvm-sdl -f examples/snake.asm
-./build/0xvm-sdl -f examples/paint.asm
-./build/0xvm-sdl -f examples/typography.asm
+./build/0xvm-sdl -f first-party/snake.asm
+./build/0xvm-sdl -f first-party/paint.asm
+./build/0xvm-sdl -f first-party/typography.asm
 ```
 
 ## Browser
@@ -66,7 +66,7 @@ Type `help` inside the debugger for commands.
 
 ```sh
 make lua-check
-python3 -m luac compile examples/typography.lua -o build/lua-typography.asm -m build/lua-typography.lumap
+python3 -m luac compile first-party/typography.lua -o build/lua-typography.asm -m build/lua-typography.lumap
 ./build/0xasm -f build/lua-typography.asm -o build/lua-typography.rom
 ./build/0xvm-sdl -f build/lua-typography.rom
 ```

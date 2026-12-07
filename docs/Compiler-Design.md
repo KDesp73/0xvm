@@ -176,10 +176,10 @@ debug metadata to the ROM format.
 
 Two larger examples exercise most of the subset:
 
-- `examples/typography.lua` is a small text editor. It uses data tables for
+- `first-party/typography.lua` is a small text editor. It uses data tables for
   mutable state, a bitmap font table, keyboard input, drawing, and a timed
   frame loop.
-- `examples/raycaster.lua` is a first-person maze demo. It uses fixed-point
+- `first-party/raycaster.lua` is a first-person maze demo. It uses fixed-point
   math, lookup tables, DDA raycasting, collision checks, and a minimap.
 
 The repository checks these demos through `make lua-check`,

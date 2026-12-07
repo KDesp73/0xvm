@@ -5,7 +5,7 @@
 ; ------------------------------------------------------------------ constants
 
 ; House grid: 8x8 cells, 5px glyph ink plus a 3px gutter. Keeping SCALE at 1
-; preserves the shared 5x8 font used by examples/boot.asm.
+; preserves the shared 5x8 font used by first-party/boot.asm.
 EQU SCALE        1
 EQU GLYPH_W      5
 EQU CELL_W       8

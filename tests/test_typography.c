@@ -19,7 +19,7 @@ static int failures;
         }                                                                       \
     } while (0)
 
-/* Global addresses used by examples/typography.asm. */
+/* Global addresses used by first-party/typography.asm. */
 enum {
     G_TEXT = 16,
     G_LEN  = 20,
@@ -183,8 +183,8 @@ static void test_editing(void)
     vm_init(&t.vm);
     vm_set_device(&t.vm, &dev);
 
-    if (tools_load_source(&t.vm, "examples/typography.asm", &t.program) != VM_OK) {
-        fprintf(stderr, "FAIL typography: cannot load examples/typography.asm\n");
+    if (tools_load_source(&t.vm, "first-party/typography.asm", &t.program) != VM_OK) {
+        fprintf(stderr, "FAIL typography: cannot load first-party/typography.asm\n");
         failures++;
         goto done;
     }

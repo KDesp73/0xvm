@@ -462,10 +462,15 @@ feature (`0xvm -t`), not an `0xasm` flag.
 | `examples/features.asm` | data, procedures, floats, and Console I/O |
 | `examples/asm_ext/main.asm` | includes, conditionals, and macros |
 | `examples/statistics.asm` | heap allocations and larger programs |
-| `examples/boot.asm` | host-aware Console and Screen output |
-| `examples/paint.asm` | Screen, Controller, and timer devices |
-| `examples/snake.asm` | arena allocation, RNG, strings, and game loop |
-| `examples/typography.asm` | bitmap font and text editing |
+
+Larger, app-like sources live under `first-party/`:
+
+| Path | Focus |
+|---|---|
+| `first-party/boot.asm` | host-aware Console and Screen output |
+| `first-party/paint.asm` | Screen, Controller, and timer devices |
+| `first-party/snake.asm` | arena allocation, RNG, strings, and game loop |
+| `first-party/typography.asm` | bitmap font and text editing |
 
 ## 11. Common pitfalls
 
@@ -480,7 +485,7 @@ feature (`0xvm -t`), not an `0xasm` flag.
 - Floats are raw bits; `ADD` on a double bit pattern is integer arithmetic.
 - Screen, Controller, and timer ports may be absent. Check `SYS_CAPS` before
   using them.
-- `0x41` sleep is a host extension, not a frozen ABI port. `examples/boot.asm`
+- `0x41` sleep is a host extension, not a frozen ABI port. `first-party/boot.asm`
   uses it for the splash delay; the CLI host has no such device.
 - A label after the final item maps to `VM_IMAGE_START + total`, one past the
   loaded payload; jump range checking only enforces `0..0xFFFF`.

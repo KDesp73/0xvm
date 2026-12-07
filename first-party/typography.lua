@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 -- A typography demo written for the 0xluac subset.  This is the Lua
--- counterpart of examples/typography.asm: arrows move the caret, printable
+-- counterpart of first-party/typography.asm: arrows move the caret, printable
 -- keys (including space) insert at the caret, enter inserts a newline, and
 -- backspace/delete remove bytes.  Escape or window close exits.
 --

@@ -10,7 +10,7 @@
 ; and hairline frame. Screen, Controller, and timer ports are optional: the core
 ; 0xvm host does not provide them.
 ;
-; Run with: ./build/0xvm-sdl -f examples/snake.asm [-W 320] [-H 240]
+; Run with: ./build/0xvm-sdl -f first-party/snake.asm [-W 320] [-H 240]
 ;       or: make wasm && serve build/ and open 0xvm-wasm.html
 ; =============================================================================
 
@@ -44,7 +44,7 @@ EQU C_INK       0xF2F6F0
 EQU C_STRUCT    0x2A352C
 EQU C_ACCENT    0xB9E5AD
 
-; Shared bitmap font geometry (same values as examples/typography).
+; Shared bitmap font geometry (same values as first-party/typography).
 EQU SCALE       1
 EQU GLYPH_W     5
 EQU CELL_W      8

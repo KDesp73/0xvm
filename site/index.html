@@ -414,7 +414,7 @@ end
 ./build/0xvm              # built-in boot ROM, no -f needed
 ./build/0xdb -f examples/gcd.asm
 
-python3 -m luac compile examples/typography.lua \
+python3 -m luac compile first-party/typography.lua \
   -o build/lua-typography.asm -m build/lua-typography.lumap
 ./build/0xasm -f build/lua-typography.asm -o build/lua-typography.rom
 ./build/0xvm-sdl -f build/lua-typography.rom

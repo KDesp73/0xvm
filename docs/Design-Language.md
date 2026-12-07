@@ -108,7 +108,7 @@ animated shadows in first-party system views.
 ## 7. Boot screen and host alignment
 
 The boot ROM is the default first-party visual reference. It is assembled from
-`examples/boot.asm` and uses the same bytes in the CLI, SDL3, and browser hosts.
+`first-party/boot.asm` and uses the same bytes in the CLI, SDL3, and browser hosts.
 
 The boot ROM checks `SYS_CAPS` and chooses one path:
 

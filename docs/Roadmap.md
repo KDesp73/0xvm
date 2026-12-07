@@ -33,7 +33,7 @@ such as `make conformance-check`, `make sdl-check`, `make wasm-check`, and
    - The SDL3 host (`0xvm-sdl`) exposes Screen, Controller, and timer ports. It
      is detected with `pkg-config sdl3` and never becomes a core dependency.
    - Console text stays on terminal stdin/stdout in both hosts.
-   - `examples/paint.asm` is an interactive demo of the SDL ports.
+   - `first-party/paint.asm` is an interactive demo of the SDL ports.
 
 4. **Grow the software layer — [done].**
    - Turned `stdlib/` into a tested runtime of opt-in source macros. Every

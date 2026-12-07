@@ -23,8 +23,8 @@ make sdl                     # build only the SDL3 host
 make wasm                    # build only the browser host
 
 ./build/0xvm -f examples/gcd.asm
-./build/0xvm-sdl -f examples/snake.asm
-./build/0xvm-sdl -f examples/typography.asm
+./build/0xvm-sdl -f first-party/snake.asm
+./build/0xvm-sdl -f first-party/typography.asm
 
 make wasm
 python3 -m http.server 8000 --directory build
@@ -52,6 +52,6 @@ the same target.
   update an offscreen framebuffer.
 
 `build/boot_rom.h` is generated from `build/boot.rom` by
-`scripts/embed_rom.py`. Since `boot.rom` is assembled from `examples/boot.asm`,
+`scripts/embed_rom.py`. Since `boot.rom` is assembled from `first-party/boot.asm`,
 the typography sources, and the standard library, changing any of those inputs
 regenerates the header and rebuilds every host.
