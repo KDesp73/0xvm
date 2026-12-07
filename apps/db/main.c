@@ -85,7 +85,6 @@ int main(int argc, char **argv)
     cli_args_t args = cli_args_make(
         cli_arg_new('h', "help", "Print this help message", no_argument),
         cli_arg_new('v', "version", "Print the program version", no_argument),
-        cli_arg_new('f', "file", "Assembly source or VMIM ROM file", required_argument),
         cli_arg_new('s', "symbols", "Assembly source to use as symbols for a ROM", required_argument),
         cli_arg_new('m', "lua-map", "Lua source-line map (.lumap) to overlay", required_argument),
         cli_arg_new('i', "input", "File to use for Console input", required_argument),
@@ -105,7 +104,7 @@ int main(int argc, char **argv)
     LOOP_ARGS(opt, args) {
         switch (opt) {
             case 'h':
-                cli_help(args, NULL, "0xdb -f FILE [-s SOURCE] [-m MAP] [-i INPUT] [-x SCRIPT] [-I DIR]...",
+                cli_help(args, NULL, "0xdb FILE [-s SOURCE] [-m MAP] [-i INPUT] [-x SCRIPT] [-I DIR]...",
                          "Interactive debugger for 0xvm programs. Console input is read\n"
                          "from -i (or /dev/null) so it never competes with commands.");
                 cli_args_free(&args);
@@ -116,7 +115,6 @@ int main(int argc, char **argv)
                 cli_args_free(&args);
                 free(include_dirs);
                 return EXIT_SUCCESS;
-            case 'f': path = optarg; break;
             case 's': symbols_path = optarg; break;
             case 'm': lua_map_path = optarg; break;
             case 'i': input_path = optarg; break;
@@ -139,8 +137,9 @@ int main(int argc, char **argv)
     }
     cli_args_free(&args);
 
-    if (!path) {
-        dbg_err("provide a file with -f/--file");
+    if (optind < argc) path = argv[optind++];
+    if (!path || optind < argc) {
+        dbg_err("usage: 0xdb FILE [-s SOURCE] [-m MAP] [-i INPUT] [-x SCRIPT] [-I DIR]...");
         free(include_dirs);
         return EXIT_FAILURE;
     }

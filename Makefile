@@ -11,6 +11,7 @@ include make/lua.mk
 include make/tests.mk
 include make/bench.mk
 include make/hosts.mk
+include make/install.mk
 
 .PHONY: all
 all: libs $(TOOLS) $(SDL_HOST) $(WASM_JS) $(WASM_APP) $(WASM_HTML) $(SHOWCASE_HTML) $(SHOWCASE_HOST_HTML) $(SHOWCASE_ASSETS) $(DOCS_HTML) $(TEST_BIN) $(CONFORMANCE_ROM) $(BOOT_ROM) $(BOOT_HDR) $(SNAKE_ROM) $(TYPOGRAPHY_ROM) ## Build libraries, tools, hosts, showcase, docs, tests, and ROMs

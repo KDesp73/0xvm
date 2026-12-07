@@ -18,17 +18,17 @@ Optional SDL3 and browser hosts are built when their toolchains are installed.
 ## Run
 
 ```sh
-./build/0xvm -f examples/counter.asm
-./build/0xvm -t -f examples/gcd.asm
+./build/0xvm examples/counter.asm
+./build/0xvm -t examples/gcd.asm
 ./build/0xvm              # built-in boot ROM when no file is given
 ```
 
 Assemble and inspect a ROM:
 
 ```sh
-./build/0xasm -f examples/counter.asm -o build/counter.rom
-./build/0xrom -f build/counter.rom
-./build/0xdis -f build/counter.rom
+./build/0xasm examples/counter.asm -o build/counter.rom
+./build/0xrom build/counter.rom
+./build/0xdis build/counter.rom
 ```
 
 Run a graphical example:
@@ -36,9 +36,9 @@ Run a graphical example:
 ```sh
 make sdl
 ./build/0xvm-sdl          # built-in boot ROM when no file is given
-./build/0xvm-sdl -f first-party/snake.asm
-./build/0xvm-sdl -f first-party/paint.asm
-./build/0xvm-sdl -f first-party/typography.asm
+./build/0xvm-sdl first-party/snake.asm
+./build/0xvm-sdl first-party/paint.asm
+./build/0xvm-sdl first-party/typography.asm
 ```
 
 ## Browser
@@ -57,7 +57,7 @@ keys, space, enter, and escape control programs.
 ## Debug
 
 ```sh
-./build/0xdb -f examples/gcd.asm
+./build/0xdb examples/gcd.asm
 ```
 
 Type `help` inside the debugger for commands.
@@ -66,9 +66,9 @@ Type `help` inside the debugger for commands.
 
 ```sh
 make lua-check
-python3 -m luac compile first-party/typography.lua -o build/lua-typography.asm -m build/lua-typography.lumap
-./build/0xasm -f build/lua-typography.asm -o build/lua-typography.rom
-./build/0xvm-sdl -f build/lua-typography.rom
+0xluac first-party/typography.lua -o build/lua-typography.asm -m build/lua-typography.lumap
+./build/0xasm build/lua-typography.asm -o build/lua-typography.rom
+./build/0xvm-sdl build/lua-typography.rom
 ```
 
 ## Checks

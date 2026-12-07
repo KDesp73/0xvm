@@ -243,7 +243,6 @@ int main(int argc, char **argv)
     cli_args_t args = cli_args_make(
         cli_arg_new('h', "help", "Print this help message", no_argument),
         cli_arg_new('v', "version", "Print the program version", no_argument),
-        cli_arg_new('f', "file", "Assembly source or VMIM ROM file", required_argument),
         cli_arg_new('s', "symbols", "Assembly source to use as symbols for a ROM", required_argument),
         cli_arg_new('o', "output", "Write map to file instead of stdout", required_argument),
         cli_arg_new('I', "include-dir", "Add a directory to the INCLUDE search path", required_argument),
@@ -259,7 +258,7 @@ int main(int argc, char **argv)
     LOOP_ARGS(opt, args) {
         switch (opt) {
             case 'h':
-                cli_help(args, NULL, "0xmap -f FILE [-s SOURCE] [-o MAP] [-I DIR]...",
+                cli_help(args, NULL, "0xmap FILE [-s SOURCE] [-o MAP] [-I DIR]...",
                          "Emit a tab-separated symbol map with per-label sizes for a ROM.");
                 cli_args_free(&args);
                 free(include_dirs);
@@ -269,7 +268,6 @@ int main(int argc, char **argv)
                 cli_args_free(&args);
                 free(include_dirs);
                 return EXIT_SUCCESS;
-            case 'f': path = optarg; break;
             case 's': symbols_path = optarg; break;
             case 'o': output = optarg; break;
             case 'I': {
@@ -290,8 +288,9 @@ int main(int argc, char **argv)
     }
     cli_args_free(&args);
 
-    if (!path) {
-        ERRO("Provide a file with -f/--file");
+    if (optind < argc) path = argv[optind++];
+    if (!path || optind < argc) {
+        ERRO("Usage: 0xmap FILE [-s SOURCE] [-o MAP] [-I DIR]...");
         free(include_dirs);
         return EXIT_FAILURE;
     }

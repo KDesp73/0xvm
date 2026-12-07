@@ -12,8 +12,8 @@ A program is written as one or more assembly source files, assembled into a VMIM
 ROM, then loaded by a host.
 
 ```sh
-./build/0xasm -f program.asm -o program.rom
-./build/0xvm -f program.rom
+./build/0xasm program.asm -o program.rom
+./build/0xvm program.rom
 ```
 
 The machine model relevant to source code is:
@@ -431,18 +431,18 @@ Reads are synchronous, but only `CONSOLE_GETC`, `CONSOLE_GETI`, and
 ## 9. `0xasm` command line
 
 ```sh
-./build/0xasm -f program.asm -o program.rom
-./build/0xasm -f program.asm -I extra/includes -o program.rom
+./build/0xasm program.asm -o program.rom
+./build/0xasm program.asm -I extra/includes -o program.rom
 ./build/0xasm -h
 ```
 
-`-f` is required; there are no positional source arguments, and an input that is
-already a ROM image is rejected. With no `-o`, the output path replaces a
-trailing `.asm` with `.rom` or appends `.rom`.
+The source file is a positional argument. An input that is already a ROM image
+is rejected. With no `-o`, the output path replaces a trailing `.asm` with
+`.rom` or appends `.rom`.
 
-| Flag | Meaning |
+| Flag / argument | Meaning |
 | --- | --- |
-| `-f FILE` | input source file (required) |
+| `FILE` | input source file (required) |
 | `-o FILE` | output ROM path (default: change `.asm` to `.rom`, or append `.rom`) |
 | `-I DIR` | add an include search directory (repeatable) |
 | `-v`, `--version` | print version |

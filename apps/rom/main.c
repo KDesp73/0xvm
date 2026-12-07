@@ -44,7 +44,6 @@ int main(int argc, char **argv)
     cli_args_t args = cli_args_make(
         cli_arg_new('h', "help", "Print this help message", no_argument),
         cli_arg_new('v', "version", "Print the program version", no_argument),
-        cli_arg_new('f', "file", "VMIM ROM file", required_argument),
         NULL
     );
 
@@ -53,7 +52,7 @@ int main(int argc, char **argv)
     LOOP_ARGS(opt, args) {
         switch (opt) {
             case 'h':
-                cli_help(args, NULL, "0xrom -f FILE",
+                cli_help(args, NULL, "0xrom FILE",
                          "Inspect and validate a VMIM ROM header.");
                 cli_args_free(&args);
                 return EXIT_SUCCESS;
@@ -61,14 +60,14 @@ int main(int argc, char **argv)
                 tools_print_version("0xrom");
                 cli_args_free(&args);
                 return EXIT_SUCCESS;
-            case 'f': path = optarg; break;
             default: break;
         }
     }
     cli_args_free(&args);
 
-    if (!path) {
-        ERRO("Provide a ROM file with -f/--file");
+    if (optind < argc) path = argv[optind++];
+    if (!path || optind < argc) {
+        ERRO("Usage: 0xrom FILE");
         return EXIT_FAILURE;
     }
     return inspect(path);

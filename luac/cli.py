@@ -5,6 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from . import __version__
 from .codegen import Codegen
 from .lexer import CompileError
 from .modules import display_name, load_program
@@ -40,15 +41,17 @@ def compile_file(source: str | Path, map_path: str | Path | None = None) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog='0xluac', description='Compile a Lua subset to 0xasm source')
-    sub = ap.add_subparsers(dest='cmd', required=True)
-    compile_cmd = sub.add_parser('compile', help='compile SOURCE to 0xasm')
-    compile_cmd.add_argument('source')
-    compile_cmd.add_argument('-o', '--output', required=True)
-    compile_cmd.add_argument('-m', '--map', help='write a Lua source-line map')
+    ap = argparse.ArgumentParser(
+        prog='0xluac',
+        description='Compile a Lua subset to 0xasm source.',
+    )
+    ap.add_argument('-v', '--version', action='version', version=f'0xluac {__version__} (VM ABI v2)')
+    ap.add_argument('file', help='Lua source file')
+    ap.add_argument('-o', '--output', required=True, help='Output 0xasm path')
+    ap.add_argument('-m', '--map', help='Write a Lua source-line map (.lumap)')
     args = ap.parse_args(argv)
 
-    source_path = Path(args.source)
+    source_path = Path(args.file)
     try:
         asm = compile_file(source_path, args.map)
     except (CompileError, OSError) as err:

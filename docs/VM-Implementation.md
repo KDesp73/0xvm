@@ -226,11 +226,11 @@ wrong versions, nonzero flags or reserved bytes, bad payload lengths, and an
 entry point outside the payload.
 
 ```sh
-./build/0xvm -f examples/counter.asm     # assemble, wrap, load, run
-./build/0xasm -f examples/counter.asm    # write counter.rom
-./build/0xvm -f counter.rom              # load and run the ROM
-./build/0xdis -f counter.rom             # decode the payload
-./build/0xrom -f counter.rom             # inspect the header
+./build/0xvm examples/counter.asm     # assemble, wrap, load, run
+./build/0xasm examples/counter.asm    # write counter.rom
+./build/0xvm counter.rom              # load and run the ROM
+./build/0xdis counter.rom             # decode the payload
+./build/0xrom counter.rom             # inspect the header
 ```
 
 | Tool | Job |
@@ -273,7 +273,7 @@ UndefinedBehaviorSanitizer.
 For a quick start:
 
 ```sh
-./build/0xvm -f examples/counter.asm
+./build/0xvm examples/counter.asm
 ```
 
 This prints the loop's `0..5` and the final `60`. `gcd.asm` prints `21`;

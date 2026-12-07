@@ -49,7 +49,6 @@ int main(int argc, char **argv)
     cli_args_t args = cli_args_make(
         cli_arg_new('h', "help", "Print this help message", no_argument),
         cli_arg_new('v', "version", "Print the program version", no_argument),
-        cli_arg_new('f', "file", "Assembly source file", required_argument),
         cli_arg_new('o', "output", "ROM output path (default: replace .asm with .rom)", required_argument),
         cli_arg_new('I', "include-dir", "Add a directory to the INCLUDE search path", required_argument),
         NULL
@@ -63,7 +62,7 @@ int main(int argc, char **argv)
     LOOP_ARGS(opt, args) {
         switch (opt) {
             case 'h':
-                cli_help(args, NULL, "0xasm -f FILE [-o ROM] [-I DIR]...",
+                cli_help(args, NULL, "0xasm FILE [-o ROM] [-I DIR]...",
                          "Assemble source into a VMIM ROM. INCLUDE searches the "
                          "including file's directory, -I directories, then the stdlib.");
                 cli_args_free(&args);
@@ -72,7 +71,6 @@ int main(int argc, char **argv)
                 tools_print_version("0xasm");
                 cli_args_free(&args);
                 return EXIT_SUCCESS;
-            case 'f': path = optarg; break;
             case 'o': output = optarg; break;
             case 'I': {
                 const char **tmp = realloc(include_dirs,
@@ -92,8 +90,9 @@ int main(int argc, char **argv)
     }
     cli_args_free(&args);
 
-    if (!path) {
-        ERRO("Provide a source file with -f/--file");
+    if (optind < argc) path = argv[optind++];
+    if (!path || optind < argc) {
+        ERRO("Usage: 0xasm FILE [-o ROM] [-I DIR]...");
         free(include_dirs);
         return EXIT_FAILURE;
     }

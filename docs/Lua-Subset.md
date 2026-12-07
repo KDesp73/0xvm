@@ -14,9 +14,9 @@ For the target machine, see the [Machine Contract](Machine-Contract.md).
 ## 1. Build pipeline
 
 ```sh
-python3 -m luac compile program.lua -o build/program.asm -m build/program.lumap
-./build/0xasm -f build/program.asm -o build/program.rom
-./build/0xvm -f build/program.rom
+0xluac program.lua -o build/program.asm -m build/program.lumap
+./build/0xasm build/program.asm -o build/program.rom
+./build/0xvm build/program.rom
 ```
 
 The optional `-m/--map` file is a Lua source-line sidecar for `0xdb`.
@@ -24,18 +24,19 @@ The optional `-m/--map` file is a Lua source-line sidecar for `0xdb`.
 ## 2. Command line
 
 ```sh
-python3 -m luac compile SOURCE -o OUTPUT [-m MAP]
-0xluac compile SOURCE -o OUTPUT [-m MAP]
+0xluac SOURCE -o OUTPUT [-m MAP]
 ```
 
 `0xluac` is the installed form of the same command; the name avoids a collision
 with the Lua `luac` compiler. The package requires Python 3.10 or newer.
 
-| Flag | Meaning |
+| Flag / argument | Meaning |
 | --- | --- |
 | `SOURCE` | input `.lua` file |
 | `-o OUTPUT`, `--output OUTPUT` | required generated `0xasm` path |
 | `-m MAP`, `--map MAP` | write a Lua source-line map |
+| `-v`, `--version` | print compiler version |
+| `-h`, `--help` | print help |
 
 Install the command with:
 
@@ -456,10 +457,10 @@ this guide are callable from Lua source.
 ## 12. Source maps and debugging
 
 ```sh
-python3 -m luac compile first-party/typography.lua \
+0xluac first-party/typography.lua \
   -o build/lua-typography.asm -m build/lua-typography.lumap
-./build/0xasm -f build/lua-typography.asm -o build/lua-typography.rom
-./build/0xdb -f build/lua-typography.rom \
+./build/0xasm build/lua-typography.asm -o build/lua-typography.rom
+./build/0xdb build/lua-typography.rom \
   -s build/lua-typography.asm -m build/lua-typography.lumap
 ```
 

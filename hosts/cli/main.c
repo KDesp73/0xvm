@@ -142,7 +142,6 @@ int main(int argc, char **argv)
     cli_args_t args = cli_args_make(
         cli_arg_new('h', "help", "Print this help message", no_argument),
         cli_arg_new('v', "version", "Print the program version", no_argument),
-        cli_arg_new('f', "file", "Assembly source or VMIM ROM file", required_argument),
         cli_arg_new('t', "trace", "Trace address, line, and opcode", no_argument),
         cli_arg_new('D', "debug", "Prefix Console output with vm tick numbers", no_argument),
         cli_arg_new('p', "profile", "Report per-opcode execution counts", no_argument),
@@ -155,9 +154,9 @@ int main(int argc, char **argv)
     LOOP_ARGS(opt, args) {
         switch (opt) {
             case 'h':
-                cli_help(args, NULL, "0xvm [-f FILE] [-t] [-D] [-p]",
+                cli_help(args, NULL, "0xvm [FILE] [-t] [-D] [-p]",
                          "Run VMIM ROMs or assemble and run source files.\n"
-                         "  With no -f, runs the built-in boot ROM.\n"
+                         "  With no FILE, runs the built-in boot ROM.\n"
                          "  -p reports per-opcode counts and MIPS to stderr.");
                 cli_args_free(&args);
                 return EXIT_SUCCESS;
@@ -165,7 +164,6 @@ int main(int argc, char **argv)
                 tools_print_version("0xvm");
                 cli_args_free(&args);
                 return EXIT_SUCCESS;
-            case 'f': path = optarg; break;
             case 't': run_opts.trace = true; break;
             case 'D': run_opts.debug = true; break;
             case 'p': run_opts.profile = true; break;
@@ -174,5 +172,10 @@ int main(int argc, char **argv)
     }
     cli_args_free(&args);
 
+    if (optind < argc) path = argv[optind++];
+    if (optind < argc) {
+        ERRO("Usage: 0xvm [FILE] [-t] [-D] [-p]");
+        return EXIT_FAILURE;
+    }
     return run(path, &run_opts);
 }

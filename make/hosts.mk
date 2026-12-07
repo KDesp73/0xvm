@@ -50,7 +50,7 @@ sdl-check:
 else
 sdl-check: conformance $(SDL_HOST) ## Run the conformance ROM through the SDL3 host
 	@echo "[RUN] SDL3 conformance check (dummy video)"
-	@printf 'B-7\nhey\n' | SDL_VIDEODRIVER=dummy ./$(SDL_HOST) -f $(CONFORMANCE_ROM) 2>/dev/null \
+	@printf 'B-7\nhey\n' | SDL_VIDEODRIVER=dummy ./$(SDL_HOST) $(CONFORMANCE_ROM) 2>/dev/null \
 		| sed '/^\[INFO\] /d' > $(BUILD_DIR)/conformance-sdl-actual.txt
 	@diff -u $(CONFORMANCE_EXPECTED) $(BUILD_DIR)/conformance-sdl-actual.txt
 endif

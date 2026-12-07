@@ -22,9 +22,9 @@ make all                     # build every available host
 make sdl                     # build only the SDL3 host
 make wasm                    # build only the browser host
 
-./build/0xvm -f examples/gcd.asm
-./build/0xvm-sdl -f first-party/snake.asm
-./build/0xvm-sdl -f first-party/typography.asm
+./build/0xvm examples/gcd.asm
+./build/0xvm-sdl first-party/snake.asm
+./build/0xvm-sdl first-party/typography.asm
 
 make wasm
 python3 -m http.server 8000 --directory build

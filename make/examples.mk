@@ -4,7 +4,7 @@
 
 $(BOOT_ROM): $(BOOT_SRC) $(TYPOGRAPHY_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm | $(BUILD_DIR)
 	@echo "[INFO] Building boot ROM"
-	@./$(BUILD_DIR)/0xasm -f $< -o $@
+	@./$(BUILD_DIR)/0xasm $< -o $@
 
 # The baked header is the host-side copy of boot.rom. Rebuilding the ROM
 # regenerates it, which in turn rebuilds every host that embeds the ROM.
@@ -19,7 +19,7 @@ $(BOOT_SMOKE_SRC): $(BOOT_SRC) $(TYPOGRAPHY_SRC) | $(BUILD_DIR)
 	 } > $@
 
 $(BOOT_SMOKE_ROM): $(BOOT_SMOKE_SRC) $(TYPOGRAPHY_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm
-	@./$(BUILD_DIR)/0xasm -f $< -o $@
+	@./$(BUILD_DIR)/0xasm $< -o $@
 
 .PHONY: boot-check
 ifeq ($(SDL_HOST),)
@@ -28,7 +28,7 @@ else
 boot-check: $(BOOT_ROM) $(BOOT_SMOKE_ROM) $(BUILD_DIR)/0xvm $(SDL_HOST)
 endif
 	@echo "[RUN] Boot CLI terminal check"
-	@out=$$(./$(BUILD_DIR)/0xvm -f $(BOOT_ROM) 2>&1); \
+	@out=$$(./$(BUILD_DIR)/0xvm $(BOOT_ROM) 2>&1); \
 		printf '%s\n' "$$out" | grep -q 'VM_HALTED' || { printf '%s\n' "$$out"; exit 1; }; \
 		printf '%s\n' "$$out" | grep -q '▄▄▄' || { printf '%s\n' "$$out"; exit 1; }; \
 		printf '%s\n' "$$out" | grep -q 'KDESP73' || { printf '%s\n' "$$out"; exit 1; }; \
@@ -54,7 +54,7 @@ ifeq ($(SDL_HOST),)
 	@echo "[RUN] Boot screen check skipped (SDL3 not found)"
 else
 	@echo "[RUN] Boot SDL screen check (dummy video)"
-	@out=$$(SDL_VIDEODRIVER=dummy ./$(SDL_HOST) -f $(BOOT_SMOKE_ROM) -W 320 -H 240 2>&1); \
+	@out=$$(SDL_VIDEODRIVER=dummy ./$(SDL_HOST) $(BOOT_SMOKE_ROM) -W 320 -H 240 2>&1); \
 		printf '%s\n' "$$out" | grep -q 'VM_HALTED' || { printf '%s\n' "$$out"; exit 1; }; \
 		printf '%s\n' "$$out" | grep -Eq 'pixels=[1-9]' || { printf '%s\n' "$$out"; exit 1; }; \
 		printf '%s\n' "$$out" | grep -q 'VMIM VERSION' && { printf '%s\n' "$$out"; exit 1; }; \
@@ -66,7 +66,7 @@ endif
 
 $(SNAKE_ROM): first-party/snake.asm $(TYPOGRAPHY_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm | $(BUILD_DIR)
 	@echo "[INFO] Building Snake ROM"
-	@./$(BUILD_DIR)/0xasm -f $< -o $@
+	@./$(BUILD_DIR)/0xasm $< -o $@
 
 $(SNAKE_SMOKE_SRC): first-party/snake.asm $(TYPOGRAPHY_SRC) | $(BUILD_DIR)
 	@sed -e 's/^EQU FRAME_MS    80/EQU FRAME_MS    1/' \
@@ -74,7 +74,7 @@ $(SNAKE_SMOKE_SRC): first-party/snake.asm $(TYPOGRAPHY_SRC) | $(BUILD_DIR)
 	     -e 's|INCLUDE "typography/|INCLUDE "../first-party/typography/|' $< > $@
 
 $(SNAKE_SMOKE_ROM): $(SNAKE_SMOKE_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm
-	@./$(BUILD_DIR)/0xasm -f $< -o $@
+	@./$(BUILD_DIR)/0xasm $< -o $@
 
 .PHONY: snake-check
 ifeq ($(SDL_HOST),)
@@ -83,7 +83,7 @@ snake-check: $(SNAKE_ROM) ## Assemble the flagship Snake app (or smoke-run with 
 else
 snake-check: $(SNAKE_ROM) $(SNAKE_SMOKE_ROM) $(SDL_HOST)
 	@echo "[RUN] Snake SDL smoke check (dummy video)"
-	@out=$$(SDL_VIDEODRIVER=dummy ./$(SDL_HOST) -f $(SNAKE_SMOKE_ROM) -W 320 -H 240 2>&1); \
+	@out=$$(SDL_VIDEODRIVER=dummy ./$(SDL_HOST) $(SNAKE_SMOKE_ROM) -W 320 -H 240 2>&1); \
 		printf '%s\n' "$$out" | grep -q 'VM_HALTED' || { printf '%s\n' "$$out"; exit 1; }; \
 		printf '%s\n' "$$out" | grep -q 'ERRO' && { printf '%s\n' "$$out"; exit 1; }; \
 		exit 0
@@ -91,7 +91,7 @@ endif
 
 $(TYPOGRAPHY_ROM): first-party/typography.asm $(TYPOGRAPHY_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm | $(BUILD_DIR)
 	@echo "[INFO] Building typography ROM"
-	@./$(BUILD_DIR)/0xasm -f $< -o $@
+	@./$(BUILD_DIR)/0xasm $< -o $@
 
 # Overrides go before the includes; constants.asm honours them via IFNDEF.
 $(TYPOGRAPHY_SMOKE_SRC): first-party/typography.asm $(TYPOGRAPHY_SRC) | $(BUILD_DIR)
@@ -100,7 +100,7 @@ $(TYPOGRAPHY_SMOKE_SRC): first-party/typography.asm $(TYPOGRAPHY_SRC) | $(BUILD_
 	 } > $@
 
 $(TYPOGRAPHY_SMOKE_ROM): $(TYPOGRAPHY_SMOKE_SRC) $(STDLIB_SRC) $(BUILD_DIR)/0xasm
-	@./$(BUILD_DIR)/0xasm -f $< -o $@
+	@./$(BUILD_DIR)/0xasm $< -o $@
 
 .PHONY: typography-check
 ifeq ($(SDL_HOST),)
@@ -109,7 +109,7 @@ typography-check: $(TYPOGRAPHY_ROM) ## Assemble the typography example (or smoke
 else
 typography-check: $(TYPOGRAPHY_ROM) $(TYPOGRAPHY_SMOKE_ROM) $(SDL_HOST)
 	@echo "[RUN] Typography SDL smoke check (dummy video)"
-	@out=$$(SDL_VIDEODRIVER=dummy ./$(SDL_HOST) -f $(TYPOGRAPHY_SMOKE_ROM) -W 320 -H 240 2>&1); \
+	@out=$$(SDL_VIDEODRIVER=dummy ./$(SDL_HOST) $(TYPOGRAPHY_SMOKE_ROM) -W 320 -H 240 2>&1); \
 		printf '%s\n' "$$out" | grep -q 'VM_HALTED' || { printf '%s\n' "$$out"; exit 1; }; \
 		printf '%s\n' "$$out" | grep -q 'TYPOGRAPHY OK' || { printf '%s\n' "$$out"; exit 1; }; \
 		printf '%s\n' "$$out" | grep -q 'ERRO' && { printf '%s\n' "$$out"; exit 1; }; \

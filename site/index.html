@@ -441,17 +441,17 @@ end
             </div>
 <pre><code data-lang="sh">make all
 
-./build/0xasm -f examples/counter.asm -o build/counter.rom
-./build/0xrom -f build/counter.rom
-./build/0xdis -f build/counter.rom
-./build/0xvm -f build/counter.rom
-./build/0xvm              # built-in boot ROM, no -f needed
-./build/0xdb -f examples/gcd.asm
+./build/0xasm examples/counter.asm -o build/counter.rom
+./build/0xrom build/counter.rom
+./build/0xdis build/counter.rom
+./build/0xvm build/counter.rom
+./build/0xvm              # built-in boot ROM, no file needed
+./build/0xdb examples/gcd.asm
 
-python3 -m luac compile first-party/typography.lua \
+0xluac first-party/typography.lua \
   -o build/lua-typography.asm -m build/lua-typography.lumap
-./build/0xasm -f build/lua-typography.asm -o build/lua-typography.rom
-./build/0xvm-sdl -f build/lua-typography.rom
+0xasm build/lua-typography.asm -o build/lua-typography.rom
+0xvm-sdl build/lua-typography.rom
 
 make wasm
 python3 -m http.server 8000 --directory build
@@ -475,7 +475,7 @@ python3 -m http.server 8000 --directory build
           <article class="pipe-stage">
             <b>02 // encode</b>
             <p>0xluac emits 0xasm; 0xasm writes byte opcodes and a VMIM header.</p>
-            <code>0xasm -f source.asm</code>
+            <code>0xasm source.asm</code>
           </article>
           <span class="pipe-arrow" aria-hidden="true">→</span>
           <article class="pipe-stage">
@@ -487,7 +487,7 @@ python3 -m http.server 8000 --directory build
           <article class="pipe-stage">
             <b>04 // host</b>
             <p>CLI, SDL3, or WASM copies the payload into RAM and starts at the entry.</p>
-            <code>0xvm -f build/counter.rom</code>
+            <code>0xvm build/counter.rom</code>
           </article>
           <span class="pipe-arrow" aria-hidden="true">→</span>
           <article class="pipe-stage">
@@ -522,56 +522,56 @@ python3 -m http.server 8000 --directory build
           <article class="tool">
             <b>0xasm</b>
             <p>Assemble 0xasm source into a VMIM v2 ROM.</p>
-            <code>0xasm -f app.asm -o app.rom</code>
+            <code>0xasm app.asm -o app.rom</code>
           </article>
           <article class="tool">
             <b>0xvm</b>
             <p>Run a ROM in the CLI host. With no file, it boots the built-in ROM.</p>
-            <code>0xvm -f app.rom
+            <code>0xvm app.rom
 0xvm</code>
           </article>
           <article class="tool">
             <b>0xdis</b>
             <p>Disassemble a ROM, or assemble source and show its decoded instructions.</p>
-            <code>0xdis -f app.rom
-0xdis -f app.asm</code>
+            <code>0xdis app.rom
+0xdis app.asm</code>
           </article>
           <article class="tool">
             <b>0xrom</b>
             <p>Inspect and validate a ROM header (magic, version, payload, entry).</p>
-            <code>0xrom -f app.rom</code>
+            <code>0xrom app.rom</code>
           </article>
           <article class="tool">
             <b>0xdb</b>
             <p>Interactive debugger: step, breakpoints, stack/RAM/frames, source view.</p>
-            <code>0xdb -f app.asm
-0xdb -f app.rom -s app.asm</code>
+            <code>0xdb app.asm
+0xdb app.rom -s app.asm</code>
           </article>
           <article class="tool">
             <b>0xsize</b>
             <p>Report ROM size, headroom, code/data split, and per-symbol sizes.</p>
-            <code>0xsize -f app.asm
-0xsize -f app.rom -s app.asm</code>
+            <code>0xsize app.asm
+0xsize app.rom -s app.asm</code>
           </article>
           <article class="tool">
             <b>0xmap</b>
             <p>Emit a symbol map with label addresses, sizes, and source locations.</p>
-            <code>0xmap -f app.asm -o app.map</code>
+            <code>0xmap app.asm -o app.map</code>
           </article>
           <article class="tool">
             <b>0xres</b>
             <p>Asset pipeline: convert PNGs to .icn/.chr tiles or 0xasm data tables.</p>
-            <code>./scripts/0xres -f sprite.png --format asm-chr --name hero -o hero.asm</code>
+            <code>0xres sprite.png --format asm-chr --name hero -o hero.asm</code>
           </article>
           <article class="tool">
             <b>0xluac</b>
             <p>Compile the Lua subset to 0xasm (and optionally a source map for 0xdb).</p>
-            <code>python3 -m luac compile game.lua -o game.asm -m game.lumap</code>
+            <code>0xluac game.lua -o game.asm -m game.lumap</code>
           </article>
           <article class="tool">
             <b>0xvm-sdl</b>
             <p>SDL3 desktop host for graphical ROMs (screen, input, timer).</p>
-            <code>./build/0xvm-sdl -f first-party/snake.asm</code>
+            <code>0xvm-sdl first-party/snake.asm</code>
           </article>
         </div>
       </section>

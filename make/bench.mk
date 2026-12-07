@@ -15,7 +15,7 @@ CURRENT        ?= $(BENCH_RESULT)
 .PHONY: perf-check
 perf-check: $(BUILD_DIR)/0xvm $(CONFORMANCE_ROM) ## Check CLI timing/profile output
 	@echo "[RUN] CLI profile check"
-	@printf 'B-7\nhey\n' | ./$(BUILD_DIR)/0xvm -f $(CONFORMANCE_ROM) -p 2> $(BUILD_DIR)/perf-check.err > /dev/null
+	@printf 'B-7\nhey\n' | ./$(BUILD_DIR)/0xvm $(CONFORMANCE_ROM) -p 2> $(BUILD_DIR)/perf-check.err > /dev/null
 	@grep -q '\[profile\] total ticks=' $(BUILD_DIR)/perf-check.err
 	@grep -q '\[profile\] PUSH' $(BUILD_DIR)/perf-check.err
 

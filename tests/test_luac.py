@@ -633,7 +633,7 @@ class LuacTests(unittest.TestCase):
         self.assertNotIn('\tbad.lua\t', text)
 
     def test_typography_example_compiles(self):
-        source = Path(__file__).resolve().parents[1] / 'examples' / 'typography.lua'
+        source = Path(__file__).resolve().parents[1] / 'first-party' / 'typography.lua'
         asm = compile_file(source)
         self.assertIn('INCLUDE "screen.asm"', asm)
         self.assertIn('INCLUDE "controller.asm"', asm)
@@ -643,7 +643,7 @@ class LuacTests(unittest.TestCase):
         self.assertIn('__lua_str_1: STR "TYPOGRAPHY OK"', asm)
 
     def test_typography_example_has_a_cli_safe_branch(self):
-        source = Path(__file__).resolve().parents[1] / 'examples' / 'typography.lua'
+        source = Path(__file__).resolve().parents[1] / 'first-party' / 'typography.lua'
         text = source.read_text().replace('const ENABLE = 1',
                                          'const ENABLE = 0', 1)
         asm = compile_source(text, 'typography.lua')
@@ -651,7 +651,7 @@ class LuacTests(unittest.TestCase):
         self.assertIn('__lua_str_1: STR "TYPOGRAPHY OK"', asm)
 
     def test_raycaster_example_compiles(self):
-        source = Path(__file__).resolve().parents[1] / 'examples' / 'raycaster.lua'
+        source = Path(__file__).resolve().parents[1] / 'first-party' / 'raycaster.lua'
         asm = compile_file(source)
         self.assertIn('INCLUDE "screen.asm"', asm)
         self.assertIn('INCLUDE "controller.asm"', asm)
@@ -663,7 +663,7 @@ class LuacTests(unittest.TestCase):
         self.assertIn('    SCREEN_SIZE\n', asm)
 
     def test_raycaster_example_has_a_cli_safe_branch(self):
-        source = Path(__file__).resolve().parents[1] / 'examples' / 'raycaster.lua'
+        source = Path(__file__).resolve().parents[1] / 'first-party' / 'raycaster.lua'
         text = source.read_text().replace('const ENABLE = 1',
                                          'const ENABLE = 0', 1)
         asm = compile_source(text, 'raycaster.lua')

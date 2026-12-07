@@ -443,7 +443,6 @@ int main(int argc, char **argv)
     cli_args_t args = cli_args_make(
         cli_arg_new('h', "help", "Print this help message", no_argument),
         cli_arg_new('v', "version", "Print the program version", no_argument),
-        cli_arg_new('f', "file", "Assembly source or VMIM ROM file", required_argument),
         cli_arg_new('W', "width", "Framebuffer width (16..4096, default 320)", required_argument),
         cli_arg_new('H', "height", "Framebuffer height (16..4096, default 240)", required_argument),
         cli_arg_new('D', "debug", "Prefix Console output with vm tick numbers", no_argument),
@@ -457,16 +456,15 @@ int main(int argc, char **argv)
     LOOP_ARGS(opt, args) {
         switch (opt) {
             case 'h':
-                cli_help(args, NULL, "0xvm-sdl [-f FILE] [-W WIDTH] [-H HEIGHT] [-D]",
+                cli_help(args, NULL, "0xvm-sdl [FILE] [-W WIDTH] [-H HEIGHT] [-D]",
                          "Run a ROM with Screen, Controller, and timer devices.\n"
-                         "  With no -f, shows the built-in boot ROM.");
+                         "  With no FILE, shows the built-in boot ROM.");
                 cli_args_free(&args);
                 return EXIT_SUCCESS;
             case 'v':
                 tools_print_version("0xvm-sdl");
                 cli_args_free(&args);
                 return EXIT_SUCCESS;
-            case 'f': path = optarg; break;
             case 'W':
                 if (!parse_size(optarg, &width)) {
                     ERRO("Invalid width '%s'", optarg);
@@ -487,5 +485,10 @@ int main(int argc, char **argv)
     }
     cli_args_free(&args);
 
+    if (optind < argc) path = argv[optind++];
+    if (optind < argc) {
+        ERRO("Usage: 0xvm-sdl [FILE] [-W WIDTH] [-H HEIGHT] [-D]");
+        return EXIT_FAILURE;
+    }
     return run(path, width, height, debug);
 }

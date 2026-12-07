@@ -217,7 +217,6 @@ int main(int argc, char **argv)
     cli_args_t args = cli_args_make(
         cli_arg_new('h', "help", "Print this help message", no_argument),
         cli_arg_new('v', "version", "Print the program version", no_argument),
-        cli_arg_new('f', "file", "Assembly source or VMIM ROM file", required_argument),
         cli_arg_new('s', "symbols", "Assembly source to use as symbols for a ROM", required_argument),
         cli_arg_new('I', "include-dir", "Add a directory to the INCLUDE search path", required_argument),
         cli_arg_new('a', "all", "Show zero-size alias symbols", no_argument),
@@ -233,7 +232,7 @@ int main(int argc, char **argv)
     LOOP_ARGS(opt, args) {
         switch (opt) {
             case 'h':
-                cli_help(args, NULL, "0xsize -f FILE [-s SOURCE] [-I DIR]... [-a]",
+                cli_help(args, NULL, "0xsize FILE [-s SOURCE] [-I DIR]... [-a]",
                          "Report ROM payload size, headroom, section split, and per-symbol sizes.");
                 cli_args_free(&args);
                 free(include_dirs);
@@ -243,7 +242,6 @@ int main(int argc, char **argv)
                 cli_args_free(&args);
                 free(include_dirs);
                 return EXIT_SUCCESS;
-            case 'f': path = optarg; break;
             case 's': symbols_path = optarg; break;
             case 'a': show_all = true; break;
             case 'I': {
@@ -264,8 +262,9 @@ int main(int argc, char **argv)
     }
     cli_args_free(&args);
 
-    if (!path) {
-        ERRO("Provide a file with -f/--file");
+    if (optind < argc) path = argv[optind++];
+    if (!path || optind < argc) {
+        ERRO("Usage: 0xsize FILE [-s SOURCE] [-I DIR]... [-a]");
         free(include_dirs);
         return EXIT_FAILURE;
     }
