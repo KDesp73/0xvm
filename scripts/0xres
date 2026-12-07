@@ -1,0 +1,444 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""0xres - asset pipeline for 0xvm.
+
+Converts PNG images into .icn/.chr tiles or 0xasm data.
+No external dependencies (uses stdlib PNG decoding).
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import struct
+import sys
+import zlib
+from dataclasses import dataclass
+from typing import List, Tuple
+
+# Deep Ink defaults (house palette role order: 0..3).
+DEFAULT_PALETTE = [
+    (0x06, 0x09, 0x07),  # P0 canvas
+    (0xF2, 0xF6, 0xF0),  # P1 ink
+    (0x2A, 0x35, 0x2C),  # P2 structure
+    (0xB9, 0xE5, 0xAD),  # P3 accent
+]
+
+
+@dataclass
+class Image:
+    w: int
+    h: int
+    pixels: List[Tuple[int, int, int, int]]  # RGBA row-major
+
+
+def paeth(a: int, b: int, c: int) -> int:
+    p = a + b - c
+    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    if pb <= pc:
+        return b
+    return c
+
+
+def read_png(path: str) -> Image:
+    data = open(path, 'rb').read()
+    if data[:8] != b'\x89PNG\r\n\x1a\n':
+        raise ValueError('not a PNG file')
+    pos = 8
+    ihdr = None
+    plte = None
+    trns = None
+    idat = bytearray()
+    while pos + 8 <= len(data):
+        length = struct.unpack('>I', data[pos:pos+4])[0]
+        ctype = data[pos+4:pos+8]
+        chunk = data[pos+8:pos+8+length]
+        pos += 12 + length
+        if ctype == b'IHDR':
+            ihdr = struct.unpack('>IIBBBBB', chunk)
+        elif ctype == b'PLTE':
+            plte = [tuple(chunk[i:i+3]) for i in range(0, len(chunk), 3)]
+        elif ctype == b'tRNS':
+            trns = chunk
+        elif ctype == b'IDAT':
+            idat.extend(chunk)
+        elif ctype == b'IEND':
+            break
+    if ihdr is None:
+        raise ValueError('missing IHDR')
+    w, h, bit_depth, color_type, _, _, interlace = ihdr
+    if interlace != 0:
+        raise ValueError('interlaced PNG not supported')
+    if bit_depth == 16:
+        raise ValueError('16-bit PNG not supported (use 8-bit)')
+    if bit_depth not in (1, 2, 4, 8):
+        raise ValueError(f'unsupported bit depth {bit_depth}')
+
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color_type]
+    if color_type == 3 and plte is None:
+        raise ValueError('indexed PNG missing PLTE')
+
+    raw = zlib.decompress(bytes(idat))
+
+    def get_samples(row_bytes: bytes) -> List[int]:
+        if bit_depth == 8:
+            return list(row_bytes)
+        samples = []
+        mask = (1 << bit_depth) - 1
+        per_byte = 8 // bit_depth
+        for byte in row_bytes:
+            for shift in range((per_byte - 1) * bit_depth, -1, -bit_depth):
+                samples.append((byte >> shift) & mask)
+        return samples
+
+    row_samples = w * channels
+    row_bytes_n = (row_samples * bit_depth + 7) // 8
+    out = []
+    prev = [0] * row_samples
+    off = 0
+    for _y in range(h):
+        if off >= len(raw):
+            raise ValueError('truncated PNG data')
+        filt = raw[off]
+        off += 1
+        cur_raw = list(raw[off:off+row_bytes_n])
+        off += row_bytes_n
+        if len(cur_raw) < row_bytes_n:
+            raise ValueError('truncated PNG row')
+        cur = get_samples(bytes(cur_raw))
+        if len(cur) < row_samples:
+            cur.extend([0] * (row_samples - len(cur)))
+        cur = cur[:row_samples]
+        recon = [0] * row_samples
+        for i, x in enumerate(cur):
+            a = recon[i - channels] if i >= channels else 0
+            b = prev[i]
+            c = prev[i - channels] if i >= channels else 0
+            if filt == 0:
+                v = x
+            elif filt == 1:
+                v = (x + a) & 0xFF
+            elif filt == 2:
+                v = (x + b) & 0xFF
+            elif filt == 3:
+                v = (x + ((a + b) // 2)) & 0xFF
+            elif filt == 4:
+                v = (x + paeth(a, b, c)) & 0xFF
+            else:
+                raise ValueError(f'unsupported PNG filter {filt}')
+            recon[i] = v
+        prev = recon
+        for x in range(w):
+            s = recon[x*channels:(x+1)*channels]
+            if color_type == 0:
+                g = s[0]
+                rgba = (g, g, g, 255)
+            elif color_type == 2:
+                rgba = (s[0], s[1], s[2], 255)
+            elif color_type == 3:
+                idx = s[0]
+                rgb = plte[idx] if idx < len(plte) else (0, 0, 0)
+                a = 255
+                if trns and idx < len(trns):
+                    a = trns[idx]
+                rgba = (rgb[0], rgb[1], rgb[2], a)
+            elif color_type == 4:
+                g = s[0]
+                rgba = (g, g, g, s[1])
+            elif color_type == 6:
+                rgba = (s[0], s[1], s[2], s[3])
+            else:
+                raise ValueError('unsupported color type')
+            out.append(rgba)
+    return Image(w, h, out)
+
+
+def parse_hex_color(s: str) -> Tuple[int, int, int]:
+    s = s.strip().lstrip('#')
+    if len(s) == 6:
+        return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+    raise ValueError(f'invalid color {s!r} (expected RRGGBB)')
+
+
+def parse_palette(values: List[str]) -> List[Tuple[int, int, int]]:
+    if not values:
+        return list(DEFAULT_PALETTE)
+    # allow one --palette "a,b,c,d" or multiple values
+    parts: List[str] = []
+    for v in values:
+        parts.extend([p for p in v.replace(';', ',').split(',') if p.strip()])
+    cols = [parse_hex_color(p) for p in parts]
+    return cols
+
+
+def luminance(rgb: Tuple[int, int, int]) -> int:
+    return (rgb[0] * 30 + rgb[1] * 59 + rgb[2] * 11) // 100
+
+
+def nearest_palette(rgb: Tuple[int, int, int], palette: List[Tuple[int, int, int]]) -> int:
+    best = 0
+    best_d = 10**9
+    for i, p in enumerate(palette):
+        d = (rgb[0]-p[0])**2 + (rgb[1]-p[1])**2 + (rgb[2]-p[2])**2
+        if d < best_d:
+            best_d = d
+            best = i
+    return best
+
+
+def quantize_image(img: Image, palette: List[Tuple[int, int, int]], alpha_threshold: int) -> List[int]:
+    # Return per-pixel palette indices.
+    if len(palette) == 2:
+        # 1-bit: use luminance threshold between the two colors.
+        t = (luminance(palette[0]) + luminance(palette[1])) // 2
+        out = []
+        for (r, g, b, a) in img.pixels:
+            if a < alpha_threshold:
+                out.append(0)
+            else:
+                out.append(1 if luminance((r, g, b)) >= t else 0)
+        return out
+    out = []
+    for (r, g, b, a) in img.pixels:
+        if a < alpha_threshold:
+            out.append(0)
+        else:
+            out.append(nearest_palette((r, g, b), palette) % len(palette))
+    return out
+
+
+def pad_indices(indices: List[int], w: int, h: int, tile_w: int, tile_h: int) -> Tuple[List[int], int, int]:
+    cols = (w + tile_w - 1) // tile_w
+    rows = (h + tile_h - 1) // tile_h
+    out_w, out_h = cols * tile_w, rows * tile_h
+    if out_w == w and out_h == h:
+        return indices, w, h
+    out = [0] * (out_w * out_h)
+    for y in range(h):
+        for x in range(w):
+            out[y*out_w + x] = indices[y*w + x]
+    return out, out_w, out_h
+
+def encode_icn(indices: List[int], w: int, h: int, tile_w: int, tile_h: int, label: str) -> Tuple[bytes, str]:
+    cols = w // tile_w
+    rows = h // tile_h
+    out = bytearray()
+    asm_lines = []
+    asm_lines.append(f"; 0xres icn  {label}  ({w}x{h}, {cols*rows} tiles, {tile_w}x{tile_h})")
+    asm_lines.append(f"{label}:")
+    t = 0
+    for ty in range(rows):
+        for tx in range(cols):
+            asm_lines.append(f"  ; tile {t} ({tx},{ty})")
+            for ry in range(tile_h):
+                byte = 0
+                for rx in range(tile_w):
+                    idx = indices[(ty*tile_h + ry) * w + (tx*tile_w + rx)]
+                    bit = 1 if (idx & 1) else 0
+                    # bit 7 is leftmost pixel (x=0)
+                    byte |= bit << (7 - rx)
+                out.append(byte)
+                asm_lines.append(f"  DB 0x{byte:02X}")
+            t += 1
+    return bytes(out), "\n".join(asm_lines) + "\n"
+
+
+def encode_chr(indices: List[int], w: int, h: int, tile_w: int, tile_h: int, label: str) -> Tuple[bytes, str]:
+    cols = w // tile_w
+    rows = h // tile_h
+    out = bytearray()
+    asm_lines = []
+    asm_lines.append(f"; 0xres chr  {label}  ({w}x{h}, {cols*rows} tiles, {tile_w}x{tile_h}, 2bpp)")
+    asm_lines.append(f"{label}:")
+    t = 0
+    for ty in range(rows):
+        for tx in range(cols):
+            asm_lines.append(f"  ; tile {t} ({tx},{ty})")
+            plane0 = []
+            plane1 = []
+            for ry in range(tile_h):
+                b0 = 0
+                b1 = 0
+                for rx in range(tile_w):
+                    idx = indices[(ty*tile_h + ry) * w + (tx*tile_w + rx)] & 3
+                    if idx & 1:
+                        b0 |= 1 << (7 - rx)
+                    if idx & 2:
+                        b1 |= 1 << (7 - rx)
+                plane0.append(b0)
+                plane1.append(b1)
+            for b in plane0:
+                out.append(b)
+                asm_lines.append(f"  DB 0x{b:02X}  ; p0")
+            for b in plane1:
+                out.append(b)
+                asm_lines.append(f"  DB 0x{b:02X}  ; p1")
+            t += 1
+    return bytes(out), "\n".join(asm_lines) + "\n"
+
+
+def encode_raw(indices: List[int], w: int, h: int, label: str, bpp: int) -> Tuple[bytes, str]:
+    # Raw packed bytes, row-major. bpp=1 => 8 pixels/byte, bpp=2 => 4 pixels/byte.
+    out = bytearray()
+    asm_lines = [f"; 0xres raw  {label}  ({w}x{h}, {bpp}bpp)", f"{label}:"]
+    if bpp == 8:
+        for y in range(h):
+            row = indices[y*w:(y+1)*w]
+            for i in range(0, len(row), 16):
+                chunk = row[i:i+16]
+                out.extend(bytes(chunk))
+                asm_lines.append("  DB " + ", ".join(f"0x{v & 0xFF:02X}" for v in chunk))
+        return bytes(out), "\n".join(asm_lines) + "\n"
+    if bpp == 1:
+        for y in range(h):
+            row = indices[y*w:(y+1)*w]
+            packed = []
+            for i in range(0, w, 8):
+                byte = 0
+                for bit in range(8):
+                    x = i + bit
+                    if x < w and (row[x] & 1):
+                        byte |= 1 << (7 - bit)
+                packed.append(byte)
+            out.extend(bytes(packed))
+            asm_lines.append("  DB " + ", ".join(f"0x{v:02X}" for v in packed) + f"  ; row {y}")
+        return bytes(out), "\n".join(asm_lines) + "\n"
+    if bpp == 2:
+        for y in range(h):
+            row = indices[y*w:(y+1)*w]
+            packed = []
+            for i in range(0, w, 4):
+                byte = 0
+                for nib in range(4):
+                    x = i + nib
+                    v = row[x] & 3 if x < w else 0
+                    byte |= v << ((3 - nib) * 2)
+                packed.append(byte)
+            out.extend(bytes(packed))
+            asm_lines.append("  DB " + ", ".join(f"0x{v:02X}" for v in packed) + f"  ; row {y}")
+        return bytes(out), "\n".join(asm_lines) + "\n"
+    raise ValueError('raw bpp must be 1,2,8')
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog='0xres', description='Convert PNG assets to 0xvm .icn/.chr/asm data.')
+    p.add_argument('-f', '--file', required=True, help='Input PNG file')
+    p.add_argument('-o', '--output', help='Output file (.icn/.chr/.asm/.bin). Defaults based on --format')
+    p.add_argument('--format', choices=['icn', 'chr', 'raw1', 'raw2', 'raw8', 'asm-icn', 'asm-chr', 'asm-raw1', 'asm-raw2'], help='Output format (inferred from -o extension when possible)')
+    p.add_argument('--name', help='Symbol/label name for asm output (default: derived from filename)')
+    p.add_argument('--tile', default='8x8', help='Tile size WxH (default: 8x8)')
+    p.add_argument('--palette', action='append', help='Palette colors as RRGGBB, comma-separated or repeated. Defaults to Deep Ink P0-P3')
+    p.add_argument('--alpha-threshold', type=int, default=128, help='Alpha < threshold maps to index 0 (default: 128)')
+    p.add_argument('--invert', action='store_true', help='Invert 1-bit output (swap 0/1)')
+    p.add_argument('--list-palette', action='store_true', help='Print the palette and exit')
+    return p
+
+
+def infer_format(out: str | None, fmt: str | None) -> str:
+    if fmt:
+        return fmt
+    if not out:
+        return 'asm-icn'
+    ext = os.path.splitext(out)[1].lower()
+    return {
+        '.icn': 'icn',
+        '.chr': 'chr',
+        '.asm': 'asm-icn',
+        '.bin': 'raw1',
+    }.get(ext, 'asm-icn')
+
+
+def main(argv: List[str]) -> int:
+    ap = build_arg_parser()
+    args = ap.parse_args(argv)
+
+    if args.list_palette:
+        pal = parse_palette(args.palette or [])
+        for i, (r,g,b) in enumerate(pal):
+            print(f'{i}: #{r:02X}{g:02X}{b:02X}')
+        return 0
+
+    try:
+        tile_w_s, tile_h_s = args.tile.lower().split('x')
+        tile_w, tile_h = int(tile_w_s), int(tile_h_s)
+    except Exception:
+        print(f'0xres: invalid --tile {args.tile!r} (expected WxH)', file=sys.stderr)
+        return 2
+    if tile_w <= 0 or tile_h <= 0 or tile_w > 8:
+        # icn encoding assumes <=8 width for single-byte rows
+        print('0xres: tile width must be 1..8 and height >=1 for icn/chr formats', file=sys.stderr)
+        return 2
+
+    fmt = infer_format(args.output, args.format)
+    label = args.name
+    if not label:
+        base = os.path.splitext(os.path.basename(args.file))[0]
+        label = ''.join(ch if (ch.isalnum() or ch == '_') else '_' for ch in base).strip('_') or 'asset'
+
+    try:
+        img = read_png(args.file)
+    except Exception as e:
+        print(f'0xres: {args.file}: {e}', file=sys.stderr)
+        return 1
+
+    palette = parse_palette(args.palette or [])
+    # choose palette size based on format
+    if fmt in ('icn', 'asm-icn', 'raw1', 'asm-raw1'):
+        pal = palette[:2] if len(palette) >= 2 else DEFAULT_PALETTE[:2]
+        indices = quantize_image(img, pal, args.alpha_threshold)
+        if args.invert:
+            indices = [1 - (i & 1) for i in indices]
+        indices, w, h = pad_indices(indices, img.w, img.h, tile_w, tile_h)
+        if fmt in ('icn',):
+            data, asm = encode_icn(indices, w, h, tile_w, tile_h, label)
+        elif fmt in ('asm-icn',):
+            data, asm = encode_icn(indices, w, h, tile_w, tile_h, label)
+        else:
+            data, asm = encode_raw(indices, w, h, label, 1)
+    elif fmt in ('chr', 'asm-chr', 'raw2', 'asm-raw2'):
+        pal = palette[:4] if len(palette) >= 4 else (palette + DEFAULT_PALETTE[len(palette):4])
+        indices = quantize_image(img, pal, args.alpha_threshold)
+        indices = [i & 3 for i in indices]
+        indices, w, h = pad_indices(indices, img.w, img.h, tile_w, tile_h)
+        if fmt in ('chr',):
+            data, asm = encode_chr(indices, w, h, tile_w, tile_h, label)
+        elif fmt in ('asm-chr',):
+            data, asm = encode_chr(indices, w, h, tile_w, tile_h, label)
+        else:
+            data, asm = encode_raw(indices, w, h, label, 2)
+    elif fmt == 'raw8':
+        pal = palette if palette else DEFAULT_PALETTE
+        indices = quantize_image(img, pal, args.alpha_threshold)
+        indices, w, h = pad_indices(indices, img.w, img.h, tile_w, tile_h)
+        data, asm = encode_raw(indices, w, h, label, 8)
+    else:
+        print(f'0xres: unsupported format {fmt}', file=sys.stderr)
+        return 2
+
+    out_path = args.output
+    if not out_path:
+        ext = {
+            'icn': '.icn', 'chr': '.chr', 'raw1': '.bin', 'raw2': '.bin', 'raw8': '.bin',
+            'asm-icn': '.icn.asm', 'asm-chr': '.chr.asm', 'asm-raw1': '.asm', 'asm-raw2': '.asm',
+        }[fmt]
+        out_path = os.path.splitext(args.file)[0] + ext
+
+    try:
+        if fmt in ('asm-icn', 'asm-chr', 'asm-raw1', 'asm-raw2'):
+            open(out_path, 'w', encoding='utf-8').write(asm)
+        else:
+            open(out_path, 'wb').write(data)
+    except Exception as e:
+        print(f'0xres: cannot write {out_path}: {e}', file=sys.stderr)
+        return 1
+
+    # Summary to stderr (keeps stdout clean for pipelines)
+    cols = w // tile_w
+    rows = h // tile_h
+    print(f'0xres: {args.file} -> {out_path} ({fmt}, {w}x{h}, {cols*rows} tiles)', file=sys.stderr)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))

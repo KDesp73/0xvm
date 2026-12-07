@@ -10,7 +10,7 @@ TODO: DEI/DEO [More IO options (mouse, sound, gamepad, touch, clipboard); audio 
 TODO: Editor integration [Tree-sitter grammar and syntax highlighting for 0x asm and the Lua subset; GitHub Linguist registration]
 TODO: Language server [LSP with hover docs, go-to-definition, completion, diagnostics, and formatting]
 TODO: Debug adapter [DAP over 0xdb with source breakpoints, stepping, and stack/RAM/port views]
-TODO: Asset pipeline [0xres: PNG to .chr/.icn conversion, bitmap font conversion, tilemap/sprite packing, and palette quantization]
+DONE: Asset pipeline [0xres: PNG to .chr/.icn conversion, bitmap font conversion, tilemap/sprite packing, and palette quantization]
 DONE: ROM size tooling [0xsize/0xmap with per-symbol size reports, ROM headroom, dead code/data elimination, and a peephole pass]
 TODO: Project manifest [0xvm.toml plus 0xbuild or Make/CMake helpers with watch mode]
 TODO: Packages [Manifest, lockfile, and registry/index for stdlib modules and ROM libraries]

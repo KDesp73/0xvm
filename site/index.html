@@ -245,6 +245,40 @@
     .spec b { display: block; color: var(--p3); font-size: 20px; font-weight: 400; line-height: 24px; }
     .spec span { font-size: 11px; opacity: .7; }
 
+    .tool-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+
+    .tool {
+      min-width: 0;
+      padding: 12px;
+      border: 1px solid var(--p2);
+    }
+
+    .tool b {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--p3);
+      font-weight: 400;
+    }
+
+    .tool p {
+      margin: 0 0 8px;
+      font-size: 11px;
+      line-height: 16px;
+      opacity: .8;
+    }
+
+    .tool code {
+      display: block;
+      color: var(--p4);
+      font-size: 11px;
+      line-height: 16px;
+      white-space: pre-wrap;
+    }
+
     footer {
       padding: 24px 0 40px;
       font-size: 11px;
@@ -476,6 +510,69 @@ python3 -m http.server 8000 --directory build
           <div class="spec"><b>256</b><span>device ports, outside RAM</span></div>
           <div class="spec"><b>0x0100</b><span>ROM image entry point</span></div>
           <div class="spec"><b>v2</b><span>VMIM ROM format</span></div>
+        </div>
+      </section>
+
+      <section class="section" id="tooling" aria-labelledby="tooling-title">
+        <div class="section-head">
+          <span id="tooling-title">05 // TOOLING</span>
+        </div>
+
+        <div class="tool-grid">
+          <article class="tool">
+            <b>0xasm</b>
+            <p>Assemble 0xasm source into a VMIM v2 ROM.</p>
+            <code>0xasm -f app.asm -o app.rom</code>
+          </article>
+          <article class="tool">
+            <b>0xvm</b>
+            <p>Run a ROM in the CLI host. With no file, it boots the built-in ROM.</p>
+            <code>0xvm -f app.rom
+0xvm</code>
+          </article>
+          <article class="tool">
+            <b>0xdis</b>
+            <p>Disassemble a ROM, or assemble source and show its decoded instructions.</p>
+            <code>0xdis -f app.rom
+0xdis -f app.asm</code>
+          </article>
+          <article class="tool">
+            <b>0xrom</b>
+            <p>Inspect and validate a ROM header (magic, version, payload, entry).</p>
+            <code>0xrom -f app.rom</code>
+          </article>
+          <article class="tool">
+            <b>0xdb</b>
+            <p>Interactive debugger: step, breakpoints, stack/RAM/frames, source view.</p>
+            <code>0xdb -f app.asm
+0xdb -f app.rom -s app.asm</code>
+          </article>
+          <article class="tool">
+            <b>0xsize</b>
+            <p>Report ROM size, headroom, code/data split, and per-symbol sizes.</p>
+            <code>0xsize -f app.asm
+0xsize -f app.rom -s app.asm</code>
+          </article>
+          <article class="tool">
+            <b>0xmap</b>
+            <p>Emit a symbol map with label addresses, sizes, and source locations.</p>
+            <code>0xmap -f app.asm -o app.map</code>
+          </article>
+          <article class="tool">
+            <b>0xres</b>
+            <p>Asset pipeline: convert PNGs to .icn/.chr tiles or 0xasm data tables.</p>
+            <code>./scripts/0xres -f sprite.png --format asm-chr --name hero -o hero.asm</code>
+          </article>
+          <article class="tool">
+            <b>0xluac</b>
+            <p>Compile the Lua subset to 0xasm (and optionally a source map for 0xdb).</p>
+            <code>python3 -m luac compile game.lua -o game.asm -m game.lumap</code>
+          </article>
+          <article class="tool">
+            <b>0xvm-sdl</b>
+            <p>SDL3 desktop host for graphical ROMs (screen, input, timer).</p>
+            <code>./build/0xvm-sdl -f first-party/snake.asm</code>
+          </article>
         </div>
       </section>
     </main>
