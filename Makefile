@@ -9,6 +9,7 @@ include make/docs.mk
 include make/examples.mk
 include make/lua.mk
 include make/tests.mk
+include make/bindings.mk
 include make/bench.mk
 include make/hosts.mk
 include make/install.mk

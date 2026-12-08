@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zeroxvm"
+version = "0.1.0"
+description = "Python embedding API for the 0xvm stack VM"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[project.urls]
+Homepage = "https://github.com/kdesp73/0xvm"
+
+[tool.setuptools]
+packages = ["zeroxvm"]

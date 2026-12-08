@@ -1,0 +1,142 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>0xvm embedding example</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0b0d10; --fg: #d9e2ec; --accent: #68d391; }
+    body { margin: 0; background: var(--bg); color: var(--fg);
+           font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    main { max-width: 900px; margin: 0 auto; padding: 24px; }
+    canvas { width: 100%; max-width: 640px; image-rendering: pixelated; background: #000;
+             border: 1px solid #2d3748; }
+    pre { min-height: 8rem; max-height: 16rem; overflow: auto; padding: 12px;
+          background: #11151a; border: 1px solid #2d3748; white-space: pre-wrap; }
+    button, input { font: inherit; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>0xvm in a web page</h1>
+  <p>This page uses <code>bindings/js/0xvm.mjs</code> and the browser host
+     built by <code>make wasm</code>.</p>
+  <canvas id="screen" width="320" height="240" tabindex="0"></canvas>
+  <div class="row">
+    <button id="run">Pause</button>
+    <button id="reset">Restart</button>
+    <input id="rom" type="file" accept=".rom">
+  </div>
+  <pre id="console" aria-live="polite"></pre>
+</main>
+
+<script src="../../../build/0xvm-wasm.js"></script>
+<script type="module">
+  import { STATUS, createVm, statusName } from '../0xvm.mjs';
+
+  const canvas = document.getElementById('screen');
+  const context = canvas.getContext('2d');
+  const consoleEl = document.getElementById('console');
+  const runButton = document.getElementById('run');
+  const resetButton = document.getElementById('reset');
+  const romInput = document.getElementById('rom');
+
+  const vm = await createVm({
+    width: 320,
+    height: 240,
+    createModule: () => create0xvm({
+      locateFile(path) {
+        return path.endsWith('.wasm')
+          ? new URL('../../../build/0xvm-wasm.wasm', import.meta.url).href
+          : path;
+      }
+    })
+  });
+
+  let loadedRom = null;
+  let running = true;
+
+  vm.screen.onFrame = (screen) => {
+    canvas.width = screen.width;
+    canvas.height = screen.height;
+    screen.present(context);
+  };
+  vm.console.onWrite = (text) => {
+    consoleEl.textContent += text;
+    consoleEl.scrollTop = consoleEl.scrollHeight;
+  };
+
+  function load(bytes) {
+    loadedRom = bytes;
+    consoleEl.textContent = '';
+    const status = vm.load(bytes);
+    running = status === STATUS.VM_OK;
+    runButton.textContent = running ? 'Pause' : 'Run';
+    canvas.focus();
+  }
+
+  function pump() {
+    if (running) {
+      const status = vm.run(250000);
+      if (status !== STATUS.VM_OK) {
+        running = false;
+        runButton.textContent = 'Run';
+        consoleEl.textContent += `\n[${statusName(status)}]\n`;
+      }
+    }
+    requestAnimationFrame(pump);
+  }
+
+  const mapKey = (event) => {
+    const keys = { ArrowUp: 1, ArrowDown: 2, ArrowLeft: 3, ArrowRight: 4,
+                   ' ': 5, Enter: 6, Escape: 7, Backspace: 8, Delete: 9 };
+    if (keys[event.key]) return keys[event.key];
+    const code = event.key.length === 1 ? event.key.charCodeAt(0) : 0;
+    return code >= 32 && code <= 126 ? code : 0;
+  };
+
+  canvas.addEventListener('keydown', (event) => {
+    const code = mapKey(event);
+    if (code !== 0) {
+      vm.pushKey(code);
+      event.preventDefault();
+    }
+  });
+
+  const pointer = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: Math.floor((event.clientX - rect.left) * vm.width / rect.width),
+      y: Math.floor((event.clientY - rect.top) * vm.height / rect.height)
+    };
+  };
+  canvas.addEventListener('pointermove', (event) => {
+    const point = pointer(event);
+    vm.setMouse(point.x, point.y, event.buttons & 7);
+  });
+  canvas.addEventListener('pointerdown', (event) => {
+    const point = pointer(event);
+    vm.setMouse(point.x, point.y, event.buttons & 7);
+    event.preventDefault();
+  });
+
+  runButton.addEventListener('click', () => {
+    running = !running;
+    runButton.textContent = running ? 'Pause' : 'Run';
+  });
+  resetButton.addEventListener('click', () => {
+    if (loadedRom) load(loadedRom);
+  });
+  romInput.addEventListener('change', async () => {
+    const file = romInput.files?.[0];
+    if (!file) return;
+    load(await file.arrayBuffer());
+  });
+
+  load(vm.bootRom());
+  requestAnimationFrame(pump);
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "zeroxvm",
+  "version": "0.1.0",
+  "description": "JavaScript embedding API for the 0xvm stack VM",
+  "license": "MIT",
+  "type": "module",
+  "main": "./0xvm.mjs",
+  "exports": {
+    ".": "./0xvm.mjs"
+  },
+  "files": [
+    "0xvm.mjs",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node test.mjs",
+    "example": "node examples/run-rom.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

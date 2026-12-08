@@ -15,6 +15,7 @@ ORDER = [
     "Assembly-Language",
     "Lua-Subset",
     "VM-Implementation",
+    "Embedding",
     "Compiler-Design",
     "Roadmap",
 ]
@@ -25,6 +26,7 @@ TITLES = {
     "Assembly-Language": "Assembly Language",
     "Lua-Subset": "Lua Subset",
     "VM-Implementation": "VM Implementation",
+    "Embedding": "Embedding 0xvm",
     "Compiler-Design": "Compiler Design",
     "Roadmap": "Roadmap",
 }
@@ -54,7 +56,7 @@ def inline(text: str) -> str:
 
     def link(match: re.Match[str]) -> str:
         label, target = match.group(1), match.group(2)
-        if target.endswith(".md"):
+        if target.endswith(".md") and "/" not in target and Path(target).stem in TITLES:
             target = "#doc-" + slugify(Path(target).stem)
         return f'<a href="{target}">{label}</a>'
 

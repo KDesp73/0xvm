@@ -19,7 +19,7 @@ TODO: Online playground [Browser editor with WASM assemble/run, shareable permal
 TODO: ROM gallery [Arcade/gallery with sidecar metadata, screenshots, tags, and remix links]
 TODO: ROM bundles [Package .rom with debug map, source map, and metadata so 0xdb works outside the repo]
 TODO: Releases [Prebuilt macOS/Linux/Windows binaries, Homebrew formula, npm package for the WASM host, versioned docs, and changelog]
-TODO: Embedding API [Document lib0xvm; add Python/Rust/JS bindings and examples of running ROMs inside apps]
+DONE: Embedding API [Document lib0xvm; add Python/Rust/JS bindings and examples of running ROMs inside apps]
 TODO: Host SDK [Host template, device helpers, and conformance kit for third-party hosts]
 TODO: Export modes [Single-file HTML with an embedded ROM, C array header, and native launcher wrapper]
 TODO: Conformance vectors [Language-agnostic ROM plus input to output/ticks/framebuffer-hash test vectors]

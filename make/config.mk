@@ -50,8 +50,13 @@ endif
 
 EMCC       ?= emcc
 NODE       ?= node
-EMCC_FOUND := $(shell command -v $(EMCC) >/dev/null 2>&1 && echo yes)
-NODE_FOUND := $(shell command -v $(NODE) >/dev/null 2>&1 && echo yes)
+PYTHON     ?= python3
+CARGO      ?= cargo
+EMCC_FOUND   := $(shell command -v $(EMCC) >/dev/null 2>&1 && echo yes)
+NODE_FOUND   := $(shell command -v $(NODE) >/dev/null 2>&1 && echo yes)
+PYTHON_FOUND := $(shell command -v $(PYTHON) >/dev/null 2>&1 && echo yes)
+CARGO_FOUND  := $(shell command -v $(CARGO) >/dev/null 2>&1 && echo yes)
+BINDINGS_DIR = bindings
 WASM_DIR   = $(HOSTS_DIR)/wasm
 ifeq ($(EMCC_FOUND),yes)
     WASM_JS       := $(BUILD_DIR)/0xvm-wasm.js

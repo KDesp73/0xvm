@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "zeroxvm"
+version = "0.1.0"
+edition = "2021"
+description = "Rust embedding API for the 0xvm stack VM"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/kdesp73/0xvm"
+build = "build.rs"
+
+[lib]
+name = "zeroxvm"
+path = "src/lib.rs"
+
+[features]
+default = []
+
+[dependencies]

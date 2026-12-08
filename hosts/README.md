@@ -14,6 +14,11 @@ VM opcodes or change the v2 ABI.
 | `sdl3/` | `build/0xvm-sdl` | System, Console, Screen, Controller, timer |
 | `wasm/` | `build/0xvm-wasm.js`, `build/0xvm-wasm.wasm`, `build/0xvm-wasm.html` | System, Console, Screen, Controller, timer in the browser |
 
+Both native hosts link `lib0xvm` directly. Applications that want a window,
+console, or browser canvas of their own can do the same; see
+[Embedding 0xvm](../docs/Embedding.md) and the language bindings under
+[`bindings/`](../bindings/README.md).
+
 ## 2. Build and run
 
 ```sh

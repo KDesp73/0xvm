@@ -433,6 +433,18 @@ EMSCRIPTEN_KEEPALIVE int vmw_peek8(int addr)
     return (int)g_vm.mem[(uint16_t)addr];
 }
 
+/* Direct pointer to the 64 KiB RAM image. The pointer is stable for the life
+ * of the module; JS may use HEAPU8.subarray(vmw_mem(), vmw_mem() + len). */
+EMSCRIPTEN_KEEPALIVE const uint8_t *vmw_mem(void)
+{
+    return g_vm.mem;
+}
+
+EMSCRIPTEN_KEEPALIVE int vmw_mem_len(void)
+{
+    return (int)VM_RAM_SIZE;
+}
+
 EMSCRIPTEN_KEEPALIVE void vmw_push_key(int code)
 {
     if (!g_ready || code == 0 || g_web.key_len >= WEB_KEY_CAP) return;

@@ -80,6 +80,7 @@ make sdl-check
 make wasm-check
 make boot-check
 make lua-check
+make bindings-check
 ```
 
 ## Benchmarks
@@ -96,6 +97,8 @@ make bench-compare
   assembly
 - [Machine contract](docs/Machine-Contract.md) - the VM ABI and ROM format
 - [VM implementation](docs/VM-Implementation.md) - how the core works internally
+- [Embedding API](docs/Embedding.md) - run ROMs inside apps with C, Python,
+  Rust, or JavaScript
 - [Hosts](hosts/README.md) - the CLI, SDL3, and browser hosts
 - [Compiler design](docs/Compiler-Design.md) - how the Lua compiler is
   structured

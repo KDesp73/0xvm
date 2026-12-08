@@ -48,7 +48,7 @@ $(WASM_JS): $(SRC) $(WASM_DIR)/main.c $(WASM_DIR)/library.js $(INCLUDE_DIR)/vm.h
 		-sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 \
 		-sSTACK_SIZE=65536 \
 		-sEXPORTED_RUNTIME_METHODS='["ccall","cwrap","HEAPU8"]' \
-		-sEXPORTED_FUNCTIONS='["_vmw_init","_vmw_load","_vmw_run","_vmw_step","_vmw_status","_vmw_ticks","_vmw_ip","_vmw_sp","_vmw_peek8","_vmw_push_key","_vmw_set_mouse","_vmw_request_quit","_vmw_console_input","_vmw_set_debug","_vmw_boot_rom","_vmw_boot_rom_len"]' \
+		-sEXPORTED_FUNCTIONS='["_vmw_init","_vmw_load","_vmw_run","_vmw_step","_vmw_status","_vmw_ticks","_vmw_ip","_vmw_sp","_vmw_peek8","_vmw_mem","_vmw_mem_len","_vmw_push_key","_vmw_set_mouse","_vmw_request_quit","_vmw_console_input","_vmw_set_debug","_vmw_boot_rom","_vmw_boot_rom_len"]' \
 		-o $@
 
 $(WASM_APP): $(WASM_DIR)/app.js | $(BUILD_DIR)

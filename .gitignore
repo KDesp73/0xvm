@@ -46,6 +46,10 @@ Makefile.in
 __pycache__/
 *.py[cod]
 
+# --- Rust ---
+/bindings/rust/target/
+/bindings/rust/Cargo.lock
+
 # --- OS Specific ---
 .DS_Store
 Thumbs.db

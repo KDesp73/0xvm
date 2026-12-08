@@ -34,7 +34,9 @@ stdio calls.
 
 The core, assembler, and decoder are packaged as `build/lib0xvm.a` and
 `build/lib0xvm.so`. Native tools and hosts link the static library. The browser
-build compiles `src/*.c` together with its host source instead.
+build compiles `src/*.c` together with its host source instead. Third-party
+applications can link the same library; see [Embedding 0xvm](Embedding.md) for
+the C lifecycle and the Python, Rust, and JavaScript bindings.
 
 ## 3. State and loading
 
