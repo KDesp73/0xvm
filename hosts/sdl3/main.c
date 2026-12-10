@@ -53,10 +53,7 @@ typedef struct {
     SDL_Window *window;
     SDL_Renderer *renderer;
     SDL_Texture *texture;
-    const SDL_PixelFormatDetails *format;
-    Uint32 *pixels;
-    int width, height;
-    Uint32 color;
+    VmScreen screen;
     int64_t key;        /* queued key-down, consumed by VM_CONTROLLER_KEY */
     int mouse_x, mouse_y;  /* pointer position in framebuffer pixels */
     uint32_t mouse_buttons; /* VM_MOUSE_* bitmask */
@@ -65,8 +62,6 @@ typedef struct {
     int sleep_ms;
     Uint64 start_ms;
     uint64_t present_count;
-    uint64_t pixel_count;
-    uint64_t clear_count;
     uint64_t poll_count;
     uint64_t poll_ns;
     uint64_t present_ns;

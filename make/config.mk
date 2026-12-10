@@ -34,7 +34,7 @@ CLI_HOST          = $(BUILD_DIR)/0xvm
 SINGLE_TOOL_NAMES = asm dis rom size map
 TOOL_NAMES        = vm $(SINGLE_TOOL_NAMES) db
 TOOLS             = $(foreach tool,$(TOOL_NAMES),$(BUILD_DIR)/0x$(tool))
-COMMON_OBJ = $(BUILD_DIR)/tools_common.o $(BUILD_DIR)/host.o
+COMMON_OBJ = $(BUILD_DIR)/tools_common.o $(BUILD_DIR)/host.o $(BUILD_DIR)/screen.o
 
 DB_DIR  = $(APPS_DIR)/db
 DB_SRC  = $(wildcard $(DB_DIR)/*.c)
