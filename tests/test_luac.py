@@ -718,6 +718,19 @@ class LuacTests(unittest.TestCase):
         self.assertRegex(asm, r'    JMP __lua_for_step_\d+\n')
         self.assertRegex(asm, r'__lua_for_step_\d+:\n    LOCAL_GET ')
 
+    def test_nested_for_loop_body_is_collected(self):
+        asm = compile_source(
+            'for i = 1, 2 do\n'
+            '    for j = 1, 2 do\n'
+            '        local k = i + j\n'
+            '        print(k)\n'
+            '    end\n'
+            'end',
+            'nested.lua',
+        )
+        self.assertEqual(asm.count('    CMP_GE\n'), 2)
+        self.assertEqual(asm.count('    CMP_LE\n'), 2)
+
     def test_golden_control_fixture(self):
         fixture = Path(__file__).resolve().parent / 'lua' / 'control.lua'
         asm = compile_file(fixture)
@@ -747,23 +760,16 @@ class LuacTests(unittest.TestCase):
         self.assertRegex(text, r'\t[^\t]*helper\.lua\t1\n')
         self.assertNotIn('\tbad.lua\t', text)
 
-    def test_typography_example_compiles(self):
-        source = Path(__file__).resolve().parents[1] / 'first-party' / 'typography.lua'
+    def test_game_of_life_example_compiles(self):
+        source = Path(__file__).resolve().parents[1] / 'first-party' / 'game-of-life.lua'
         asm = compile_file(source)
         self.assertIn('INCLUDE "screen.asm"', asm)
         self.assertIn('INCLUDE "controller.asm"', asm)
         self.assertIn('INCLUDE "timer.asm"', asm)
         self.assertIn('__lua_fn_draw_glyph:', asm)
-        self.assertIn('DQ -8608480292191076352', asm)
-        self.assertIn('__lua_str_1: STR "TYPOGRAPHY OK"', asm)
-
-    def test_typography_example_has_a_cli_safe_branch(self):
-        source = Path(__file__).resolve().parents[1] / 'first-party' / 'typography.lua'
-        text = source.read_text().replace('const ENABLE = 1',
-                                         'const ENABLE = 0', 1)
-        asm = compile_source(text, 'typography.lua')
-        self.assertIn('EQU ENABLE 0', asm)
-        self.assertIn('__lua_str_1: STR "TYPOGRAPHY OK"', asm)
+        self.assertIn('__lua_str_1: STR "LIFE OK"', asm)
+        self.assertIn('EQU ENABLE 1', asm)
+        self.assertIn('    SCREEN_SIZE\n', asm)
 
     def test_raycaster_example_compiles(self):
         source = Path(__file__).resolve().parents[1] / 'first-party' / 'raycaster.lua'

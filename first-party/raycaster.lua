@@ -4,10 +4,10 @@
 -- quits.  Walls are drawn with integer DDA raycasting and a distance palette;
 -- a minimap shows the player's cell.
 --
--- As in the typography demo, `const` data tables are the subset's writable
--- global storage.  ENABLE defaults to 1 so a direct SDL3 run renders; the CLI
--- golden build flips it to 0.  REPORT exposes the state and map labels for the
--- scripted browser check.
+-- As in the other first-party programs, `const` data tables are the subset's
+-- writable global storage.  ENABLE defaults to 1 so a direct SDL3 run renders;
+-- the CLI golden build flips it to 0.  REPORT exposes the state and map labels
+-- for the scripted browser check.
 
 -- ---------------------------------------------------------------- constants
 const ENABLE = 1
@@ -123,91 +123,69 @@ const dark_colors = words {
 }
 
 -- ------------------------------------------------------------------- helpers
-function abs(n)
+local function abs(n)
     if n < 0 then
         return -n
     end
     return n
 end
 
-function hline(x, y, count, color)
+local function hline(x, y, count, color)
     set_color(color)
-    local i = 0
-    while i < count do
+    for i = 0, count - 1 do
         plot(x + i, y)
-        i = i + 1
     end
 end
 
-function fill_rect(x, y, w, h, color)
-    local row = 0
-    while row < h do
+local function fill_rect(x, y, w, h, color)
+    for row = 0, h - 1 do
         hline(x, y + row, w, color)
-        row = row + 1
     end
 end
 
-function cell_at(mx, my)
-    if mx < 0 then
-        return 1
-    end
-    if mx >= MAP_W then
-        return 1
-    end
-    if my < 0 then
-        return 1
-    end
-    if my >= MAP_H then
+local function cell_at(mx, my)
+    if mx < 0 or mx >= MAP_W or my < 0 or my >= MAP_H then
         return 1
     end
     return map[my * MAP_W + mx]
 end
 
 -- ------------------------------------------------------------------- movement
-function can_occupy(x, y)
+local function can_occupy(x, y)
     local x0 = (x - PLAYER_RADIUS) >> POS_SHIFT
     local x1 = (x + PLAYER_RADIUS) >> POS_SHIFT
     local y0 = (y - PLAYER_RADIUS) >> POS_SHIFT
     local y1 = (y + PLAYER_RADIUS) >> POS_SHIFT
-    if cell_at(x0, y0) ~= 0 then
-        return 0
-    end
-    if cell_at(x1, y0) ~= 0 then
-        return 0
-    end
-    if cell_at(x0, y1) ~= 0 then
-        return 0
-    end
-    if cell_at(x1, y1) ~= 0 then
+    if cell_at(x0, y0) ~= 0 or cell_at(x1, y0) ~= 0 or
+       cell_at(x0, y1) ~= 0 or cell_at(x1, y1) ~= 0 then
         return 0
     end
     return 1
 end
 
-function try_move(dx, dy)
+local function try_move(dx, dy)
     local nx = state[S_X] + dx
     local ny = state[S_Y] + dy
     if can_occupy(nx, ny) == 0 then
         return 0
     end
-    state[S_X] = nx
-    state[S_Y] = ny
+    state[S_X], state[S_Y] = nx, ny
     return 1
 end
 
-function move_forward(direction)
+local function move_forward(direction)
     local dx = cos_table[state[S_ANGLE]] * MOVE_STEP * direction / TRIG_SCALE
     local dy = sin_table[state[S_ANGLE]] * MOVE_STEP * direction / TRIG_SCALE
     try_move(dx, dy)
 end
 
-function strafe(direction)
+local function strafe(direction)
     local dx = -sin_table[state[S_ANGLE]] * MOVE_STEP * direction / TRIG_SCALE
     local dy = cos_table[state[S_ANGLE]] * MOVE_STEP * direction / TRIG_SCALE
     try_move(dx, dy)
 end
 
-function handle_key(key)
+local function handle_key(key)
     if key == KEY_ESC then
         state[S_QUIT] = 1
     elseif key == KEY_LEFT then
@@ -228,17 +206,14 @@ end
 -- ------------------------------------------------------------------ raycast
 -- Cast one column.  The hit side is stored in state, since Lua functions can
 -- return only one integer cell in this subset.
-function cast_ray(x, w)
+local function cast_ray(x, w)
     local camera = x * (CAMERA_SCALE * 2) / w - CAMERA_SCALE
-    local dir_x = cos_table[state[S_ANGLE]]
-    local dir_y = sin_table[state[S_ANGLE]]
-    local plane_x = -dir_y
-    local plane_y = dir_x
+    local dir_x, dir_y = cos_table[state[S_ANGLE]], sin_table[state[S_ANGLE]]
+    local plane_x, plane_y = -dir_y, dir_x
     local ray_x = dir_x + plane_x * camera / CAMERA_SCALE
     local ray_y = dir_y + plane_y * camera / CAMERA_SCALE
 
-    local ax = abs(ray_x)
-    local ay = abs(ray_y)
+    local ax, ay = abs(ray_x), abs(ray_y)
     if ax < 1 then
         ax = 1
     end
@@ -248,12 +223,9 @@ function cast_ray(x, w)
     local delta_x = (POS_SCALE << POS_SHIFT) / ax
     local delta_y = (POS_SCALE << POS_SHIFT) / ay
 
-    local map_x = state[S_X] >> POS_SHIFT
-    local map_y = state[S_Y] >> POS_SHIFT
-    local side_x = 0
-    local side_y = 0
-    local step_x = 1
-    local step_y = 1
+    local map_x, map_y = state[S_X] >> POS_SHIFT, state[S_Y] >> POS_SHIFT
+    local side_x, side_y
+    local step_x, step_y = 1, 1
     if ray_x < 0 then
         side_x = (state[S_X] - (map_x << POS_SHIFT)) * delta_x / POS_SCALE
         step_x = -1
@@ -269,9 +241,8 @@ function cast_ray(x, w)
         step_y = 1
     end
 
-    local side = 0
-    local steps = 0
-    while steps < MAX_STEPS do
+    local side, steps = 0, 0
+    repeat
         if side_x < side_y then
             side_x = side_x + delta_x
             map_x = map_x + step_x
@@ -285,7 +256,7 @@ function cast_ray(x, w)
             break
         end
         steps = steps + 1
-    end
+    until steps >= MAX_STEPS
 
     local dist = side_x - delta_x
     if side == 1 then
@@ -299,7 +270,7 @@ function cast_ray(x, w)
 end
 
 -- ------------------------------------------------------------------- drawing
-function shade_index(dist)
+local function shade_index(dist)
     local shade = (dist >> POS_SHIFT) - 1
     if shade < 0 then
         shade = 0
@@ -310,37 +281,30 @@ function shade_index(dist)
     return shade
 end
 
-function draw_minimap()
-    local mx = 0
-    while mx < MAP_W do
-        local my = 0
-        while my < MAP_H do
+local function draw_minimap()
+    for mx = 0, MAP_W - 1 do
+        for my = 0, MAP_H - 1 do
             if cell_at(mx, my) ~= 0 then
                 fill_rect(mx * 2, my * 2, 2, 2, C_MAP_WALL)
             end
-            my = my + 1
         end
-        mx = mx + 1
     end
     set_color(C_PLAYER)
     plot((state[S_X] >> POS_SHIFT) * 2, (state[S_Y] >> POS_SHIFT) * 2)
 end
 
-function draw_frame()
+local function draw_frame()
     local w = state[S_W]
     local h = state[S_H]
 
     set_color(C_CEIL)
     clear()
     set_color(C_FLOOR)
-    local floor_y = h / 2
-    while floor_y < h do
+    for floor_y = h / 2, h - 1 do
         hline(0, floor_y, w, C_FLOOR)
-        floor_y = floor_y + 1
     end
 
-    local x = 0
-    while x < w do
+    for x = 0, w - 1 do
         local dist = cast_ray(x, w)
         local line_h = (h << POS_SHIFT) / dist
         if line_h > h * 2 then
@@ -361,12 +325,9 @@ function draw_frame()
             color = dark_colors[shade]
         end
         set_color(color)
-        local y = y0
-        while y < y1 do
+        for y = y0, y1 - 1 do
             plot(x, y)
-            y = y + 1
         end
-        x = x + 1
     end
 
     set_color(C_CROSS)
@@ -382,16 +343,14 @@ end
 -- -------------------------------------------------------------------- start
 print_str("RAY | arrows move and turn | space/enter strafe | esc quits")
 if REPORT == 1 then
-    print(state)
-    print(map)
+    print(state, map)
 end
 
 if ENABLE == 1 then
     local w, h = screen_size()
     state[S_W] = w
     state[S_H] = h
-    state[S_X] = 384
-    state[S_Y] = 384
+    state[S_X], state[S_Y] = 384, 384
     state[S_ANGLE] = 0
     state[S_SIDE] = 0
     state[S_FRAMES] = 0
@@ -400,11 +359,8 @@ if ENABLE == 1 then
 
     draw_frame()
 
-    while 1 == 1 do
-        if quit_requested() == 1 then
-            break
-        end
-        if state[S_QUIT] == 1 then
+    while true do
+        if quit_requested() == 1 or state[S_QUIT] == 1 then
             break
         end
 
@@ -430,10 +386,8 @@ if ENABLE == 1 then
         end
 
         state[S_FRAMES] = state[S_FRAMES] + 1
-        if MAX_FRAMES ~= 0 then
-            if state[S_FRAMES] >= MAX_FRAMES then
-                break
-            end
+        if MAX_FRAMES ~= 0 and state[S_FRAMES] >= MAX_FRAMES then
+            break
         end
     end
 end

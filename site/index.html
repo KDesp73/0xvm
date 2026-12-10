@@ -450,10 +450,10 @@ end
 ./build/0xvm              # built-in boot ROM, no file needed
 ./build/0xdb examples/gcd.asm
 
-0xluac first-party/typography.lua \
-  -o build/lua-typography.asm -m build/lua-typography.lumap
-0xasm build/lua-typography.asm -o build/lua-typography.rom
-0xvm-sdl build/lua-typography.rom
+0xluac first-party/raycaster.lua \
+  -o build/lua-raycaster.asm -m build/lua-raycaster.lumap
+0xasm build/lua-raycaster.asm -o build/lua-raycaster.rom
+0xvm-sdl build/lua-raycaster.rom
 
 make wasm
 python3 -m http.server 8000 --directory build

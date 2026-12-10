@@ -508,11 +508,11 @@ this guide are callable from Lua source.
 ## 12. Source maps and debugging
 
 ```sh
-0xluac first-party/typography.lua \
-  -o build/lua-typography.asm -m build/lua-typography.lumap
-./build/0xasm build/lua-typography.asm -o build/lua-typography.rom
-./build/0xdb build/lua-typography.rom \
-  -s build/lua-typography.asm -m build/lua-typography.lumap
+0xluac first-party/raycaster.lua \
+  -o build/lua-raycaster.asm -m build/lua-raycaster.lumap
+./build/0xasm build/lua-raycaster.asm -o build/lua-raycaster.rom
+./build/0xdb build/lua-raycaster.rom \
+  -s build/lua-raycaster.asm -m build/lua-raycaster.lumap
 ```
 
 The map is a tab-separated sidecar beginning with `# luac source map v1`. Each
@@ -539,7 +539,6 @@ memory and a transparent assembly output.
 
 | File | Demonstrates |
 | --- | --- |
-| `first-party/typography.lua` | full graphical text editor with data tables and intrinsics |
 | `first-party/raycaster.lua` | first-person maze explorer with DDA raycasting |
 | `first-party/game-of-life.lua` | Conway's Game of Life with mouse editing and an adaptive grid |
 | `tests/lua/smoke.lua` | basic statements, loops, and output |

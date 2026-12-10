@@ -903,6 +903,7 @@ class Codegen:
                     scope.declare(statement.name)
                     scope.for_limits[id(statement)] = scope.hidden('for_limit')
                     scope.for_steps[id(statement)] = scope.hidden('for_step')
+                    self.collect(statement.body, scope)
                 elif isinstance(statement, nodes.If):
                     self.collect(statement.then_body, scope)
                     self.collect(statement.else_body, scope)

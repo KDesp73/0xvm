@@ -188,13 +188,11 @@ debug metadata to the ROM format.
 
 Two larger examples exercise most of the subset:
 
-- `first-party/typography.lua` is a small text editor. It uses data tables for
-  mutable state, a bitmap font table, keyboard input, drawing, and a timed
-  frame loop.
 - `first-party/raycaster.lua` is a first-person maze demo. It uses fixed-point
   math, lookup tables, DDA raycasting, collision checks, and a minimap.
+- `first-party/game-of-life.lua` is Conway's Game of Life. It uses mouse input,
+  an adaptive grid, data tables, and a timed simulation loop.
 
 The repository checks these demos through `make lua-check`,
-`make lua-typography-check`, `make lua-raycaster-check`, and browser smoke
-tests where available. These checks keep the compiler honest as the subset
-grows.
+`make lua-raycaster-check`, and browser smoke tests where available. These
+checks keep the compiler honest as the subset grows.

@@ -23,32 +23,6 @@ $(BUILD_DIR)/lua-devices-smoke.asm: $(LUA_DEVICE_SMOKE_SRC) $(LUAC_MODULES) $(PY
 	@echo "[INFO] Compiling Lua device smoke source"
 	@python3 -m luac $< -o $@
 
-$(LUA_TYPOGRAPHY_ASM): $(LUA_TYPOGRAPHY_SRC) $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
-	@echo "[INFO] Compiling Lua typography source"
-	@python3 -m luac $< -o $@ -m $(BUILD_DIR)/lua-typography.lumap
-
-$(LUA_TYPOGRAPHY_CLI_SRC): $(LUA_TYPOGRAPHY_SRC) | $(BUILD_DIR)
-	@sed 's/^const ENABLE = 1$$/const ENABLE = 0/' $< > $@
-
-$(LUA_TYPOGRAPHY_CLI_ASM): $(LUA_TYPOGRAPHY_CLI_SRC) $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
-	@echo "[INFO] Compiling Lua typography CLI source"
-	@python3 -m luac $< -o $@
-
-$(LUA_TYPOGRAPHY_SMOKE_SRC): $(LUA_TYPOGRAPHY_SRC) | $(BUILD_DIR)
-	@sed -e 's/^const FRAME_MS = 66$$/const FRAME_MS = 1/' \
-	     -e 's/^const MAX_FRAMES = 0$$/const MAX_FRAMES = 3/' $< > $@
-
-$(LUA_TYPOGRAPHY_SMOKE_ASM): $(LUA_TYPOGRAPHY_SMOKE_SRC) $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
-	@echo "[INFO] Compiling Lua typography smoke source"
-	@python3 -m luac $< -o $@
-
-$(LUA_TYPOGRAPHY_WASM_SRC): $(LUA_TYPOGRAPHY_SRC) | $(BUILD_DIR)
-	@sed 's/^const REPORT = 0$$/const REPORT = 1/' $< > $@
-
-$(LUA_TYPOGRAPHY_WASM_ASM): $(LUA_TYPOGRAPHY_WASM_SRC) $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
-	@echo "[INFO] Compiling Lua typography browser source"
-	@python3 -m luac $< -o $@
-
 $(LUA_RAYCASTER_ASM): $(LUA_RAYCASTER_SRC) $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
 	@echo "[INFO] Compiling Lua raycaster source"
 	@python3 -m luac $< -o $@ -m $(BUILD_DIR)/lua-raycaster.lumap
@@ -94,31 +68,6 @@ lua-device-check: $(LUA_DEVICE_SMOKE_ROM) $(SDL_HOST)
 	@out=$$(SDL_VIDEODRIVER=dummy ./$(SDL_HOST) $(LUA_DEVICE_SMOKE_ROM) -W 320 -H 240 2>&1); \
 		printf '%s\n' "$$out" | grep -q 'VM_HALTED' || { printf '%s\n' "$$out"; exit 1; }; \
 		printf '%s\n' "$$out" | grep -q 'DEVICE OK' || { printf '%s\n' "$$out"; exit 1; }; \
-		printf '%s\n' "$$out" | grep -q 'ERRO' && { printf '%s\n' "$$out"; exit 1; }; \
-		exit 0
-endif
-
-.PHONY: lua-typography-check
-ifeq ($(SDL_HOST),)
-lua-typography-check: $(LUA_TYPOGRAPHY_ROM) $(LUA_TYPOGRAPHY_CLI_ROM) \
-                      $(LUA_TYPOGRAPHY_EXPECTED) $(BUILD_DIR)/0xvm
-else
-lua-typography-check: $(LUA_TYPOGRAPHY_ROM) $(LUA_TYPOGRAPHY_CLI_ROM) \
-                      $(LUA_TYPOGRAPHY_SMOKE_ROM) $(LUA_TYPOGRAPHY_EXPECTED) \
-                      $(BUILD_DIR)/0xvm $(SDL_HOST)
-endif
-	@echo "[RUN] Lua typography CLI check"
-	@./$(BUILD_DIR)/0xvm $(LUA_TYPOGRAPHY_CLI_ROM) 2>/dev/null \
-		| sed '/^\[INFO\] /d' > $(BUILD_DIR)/lua-typography-actual.txt
-	@diff -u $(LUA_TYPOGRAPHY_EXPECTED) $(BUILD_DIR)/lua-typography-actual.txt
-ifeq ($(SDL_HOST),)
-	@echo "[RUN] Lua typography SDL check (SDL3 not found)"
-else
-	@echo "[RUN] Lua typography SDL smoke check (dummy video)"
-	@out=$$(SDL_VIDEODRIVER=dummy ./$(SDL_HOST) $(LUA_TYPOGRAPHY_SMOKE_ROM) \
-		-W 320 -H 240 2>&1); \
-		printf '%s\n' "$$out" | grep -q 'VM_HALTED' || { printf '%s\n' "$$out"; exit 1; }; \
-		printf '%s\n' "$$out" | grep -q 'TYPOGRAPHY OK' || { printf '%s\n' "$$out"; exit 1; }; \
 		printf '%s\n' "$$out" | grep -q 'ERRO' && { printf '%s\n' "$$out"; exit 1; }; \
 		exit 0
 endif

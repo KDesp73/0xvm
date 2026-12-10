@@ -40,7 +40,6 @@ test: $(TEST_BIN) $(BUILD_DIR)/0xvm ## Build and run the test app and conformanc
 	@$(MAKE) --no-print-directory conformance-check
 	@$(MAKE) --no-print-directory lua-check
 	@$(MAKE) --no-print-directory lua-device-check
-	@$(MAKE) --no-print-directory lua-typography-check
 	@$(MAKE) --no-print-directory lua-raycaster-check
 	@$(MAKE) --no-print-directory debugger-check
 	@$(MAKE) --no-print-directory lua-debug-check

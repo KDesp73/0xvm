@@ -66,9 +66,9 @@ Type `help` inside the debugger for commands.
 
 ```sh
 make lua-check
-0xluac first-party/typography.lua -o build/lua-typography.asm -m build/lua-typography.lumap
-./build/0xasm build/lua-typography.asm -o build/lua-typography.rom
-./build/0xvm-sdl build/lua-typography.rom
+0xluac first-party/raycaster.lua -o build/lua-raycaster.asm -m build/lua-raycaster.lumap
+./build/0xasm build/lua-raycaster.asm -o build/lua-raycaster.rom
+./build/0xvm-sdl build/lua-raycaster.rom
 ```
 
 ## Checks

@@ -283,7 +283,7 @@ const grid_b = bytes {
 }
 
 -- ------------------------------------------------------------------- helpers
-function read_cell(buf_id, x, y)
+local function read_cell(buf_id, x, y)
     local idx = y * GRID_W + x
     if buf_id == 0 then
         return grid_a[idx]
@@ -291,7 +291,7 @@ function read_cell(buf_id, x, y)
     return grid_b[idx]
 end
 
-function write_cell(buf_id, x, y, val)
+local function write_cell(buf_id, x, y, val)
     local idx = y * GRID_W + x
     if buf_id == 0 then
         grid_a[idx] = val
@@ -300,43 +300,27 @@ function write_cell(buf_id, x, y, val)
     end
 end
 
-function toggle_cell(buf_id, x, y)
+local function toggle_cell(buf_id, x, y)
     local val = read_cell(buf_id, x, y)
-    if val == 1 then
-        write_cell(buf_id, x, y, 0)
-    else
-        write_cell(buf_id, x, y, 1)
-    end
+    write_cell(buf_id, x, y, 1 - val)
 end
 
-function clear_grid()
+local function clear_grid()
     local buf_id = state[S_BUF]
-    local y = 0
-    while y < GRID_H do
-        local x = 0
-        while x < GRID_W do
+    for y = 0, GRID_H - 1 do
+        for x = 0, GRID_W - 1 do
             write_cell(buf_id, x, y, 0)
-            x = x + 1
         end
-        y = y + 1
     end
     state[S_GEN] = 0
 end
 
 -- ---------------------------------------------------------------- simulation
-function count_neighbors(buf_id, x, y)
-    local total = 0
-    local dy = -1
-    while dy <= 1 do
-        local dx = -1
-        while dx <= 1 do
-            local skip = 0
-            if dx == 0 then
-                if dy == 0 then
-                    skip = 1
-                end
-            end
-            if skip == 0 then
+local function count_neighbors(buf_id, x, y)
+    local total
+    for dy = -1, 1 do
+        for dx = -1, 1 do
+            if dx ~= 0 or dy ~= 0 then
                 local nx = x + dx
                 local ny = y + dy
                 if nx < 0 then
@@ -351,77 +335,54 @@ function count_neighbors(buf_id, x, y)
                 end
                 total = total + read_cell(buf_id, nx, ny)
             end
-            dx = dx + 1
         end
-        dy = dy + 1
     end
     return total
 end
 
-function step_life()
+local function step_life()
     local src = state[S_BUF]
     local dst = 1 - src
-    local y = 0
-    while y < state[S_ROWS] do
-        local x = 0
-        while x < state[S_COLS] do
+    for y = 0, state[S_ROWS] - 1 do
+        for x = 0, state[S_COLS] - 1 do
             local alive = read_cell(src, x, y)
             local n = count_neighbors(src, x, y)
-            local next_val = 0
-            if alive == 1 then
-                if n == 2 then
-                    next_val = 1
-                end
-                if n == 3 then
-                    next_val = 1
-                end
-            else
-                if n == 3 then
-                    next_val = 1
-                end
+            local next_val
+            if n == 3 or (alive == 1 and n == 2) then
+                next_val = 1
             end
             write_cell(dst, x, y, next_val)
-            x = x + 1
         end
-        y = y + 1
     end
     state[S_BUF] = dst
     state[S_GEN] = state[S_GEN] + 1
 end
 
 -- ------------------------------------------------------------------- drawing
-function fill_rect(x, y, w, h, color)
+local function fill_rect(x, y, w, h, color)
     set_color(color)
-    local row = 0
-    while row < h do
-        local col = 0
-        while col < w do
+    for row = 0, h - 1 do
+        for col = 0, w - 1 do
             plot(x + col, y + row)
-            col = col + 1
         end
-        row = row + 1
     end
 end
 
-function hline(x, y, count, color)
+local function hline(x, y, count, color)
     set_color(color)
-    local i = 0
-    while i < count do
+    for i = 0, count - 1 do
         plot(x + i, y)
-        i = i + 1
     end
 end
 
-function vline(x, y, count, color)
+local function vline(x, y, count, color)
     set_color(color)
-    local i = 0
-    while i < count do
+    for i = 0, count - 1 do
         plot(x, y + i)
-        i = i + 1
     end
 end
 
-function draw_glyph(x, y, code, color)
+local function draw_glyph(x, y, code, color)
     if code < FONT_FIRST then
         code = 63
     elseif code > FONT_LAST then
@@ -429,34 +390,24 @@ function draw_glyph(x, y, code, color)
     end
     set_color(color)
     local glyph = glyphs[code - FONT_FIRST]
-    local row = 0
-    while row < CELL do
+    for row = 0, CELL - 1 do
         local bits = (glyph >> (row * 8)) & 0xFF
-        local col = 0
-        while col < 5 do
+        for col = 0, 4 do
             if ((bits >> (7 - col)) & 1) == 1 then
                 local px = x + col
                 local py = y + row
-                if px >= 0 then
-                    if py >= 0 then
-                        if px < state[S_W] then
-                            if py < state[S_H] then
-                                plot(px, py)
-                            end
-                        end
-                    end
+                if px >= 0 and py >= 0 and
+                   px < state[S_W] and py < state[S_H] then
+                    plot(px, py)
                 end
             end
-            col = col + 1
         end
-        row = row + 1
     end
 end
 
-function draw_text(source, count, x, y, color)
-    local i = 0
-    while i < count do
-        local code = 0
+local function draw_text(source, count, x, y, color)
+    for i = 0, count - 1 do
+        local code
         if source == SRC_TITLE then
             code = title[i]
         elseif source == SRC_STATUS then
@@ -465,22 +416,19 @@ function draw_text(source, count, x, y, color)
             code = hint[i]
         end
         draw_glyph(x + i * GLYPH_ADVANCE, y, code, color)
-        i = i + 1
     end
 end
 
-function status_digits(value)
+local function status_digits(value)
     value = value % 10000
-    local d = 3
-    while d >= 0 do
+    for d = 3, 0, -1 do
         local digit = value % 10
         status[4 + d] = 48 + digit
         value = value / 10
-        d = d - 1
     end
 end
 
-function status_run(auto)
+local function status_run(auto)
     if auto == 1 then
         status[9] = 82
         status[10] = 85
@@ -492,13 +440,13 @@ function status_run(auto)
     end
 end
 
-function fill_cell(gx, gy)
+local function fill_cell(gx, gy)
     local px = state[S_OX] + gx * CELL + 1
     local py = state[S_OY] + gy * CELL + 1
     fill_rect(px, py, CELL - 2, CELL - 2, C_INK)
 end
 
-function draw_cursor()
+local function draw_cursor()
     if state[S_HOVER] == 1 then
         local x = state[S_OX] + state[S_SEL_X] * CELL
         local y = state[S_OY] + state[S_SEL_Y] * CELL
@@ -509,7 +457,7 @@ function draw_cursor()
     end
 end
 
-function draw_frame()
+local function draw_frame()
     local w = state[S_W]
     local h = state[S_H]
 
@@ -545,29 +493,21 @@ function draw_frame()
     local board_h = rows * CELL
     local ox = state[S_OX]
     local oy = state[S_OY]
-    local gx = 0
-    while gx <= cols do
+    for gx = 0, cols do
         vline(ox + gx * CELL, oy, board_h + 1, C_STRUCT)
-        gx = gx + 1
     end
-    local gy = 0
-    while gy <= rows do
+    for gy = 0, rows do
         hline(ox, oy + gy * CELL, board_w + 1, C_STRUCT)
-        gy = gy + 1
     end
 
     -- Live cells.
     local buf_id = state[S_BUF]
-    gy = 0
-    while gy < rows do
-        gx = 0
-        while gx < cols do
+    for gy = 0, rows - 1 do
+        for gx = 0, cols - 1 do
             if read_cell(buf_id, gx, gy) == 1 then
                 fill_cell(gx, gy)
             end
-            gx = gx + 1
         end
-        gy = gy + 1
     end
 
     draw_cursor()
@@ -576,48 +516,36 @@ function draw_frame()
 end
 
 -- --------------------------------------------------------------------- input
-function hit_cell(mx, my)
+local function hit_cell(mx, my)
     state[S_HOVER] = 0
-    if mx < state[S_OX] then
-        return
-    end
-    if my < state[S_OY] then
+    if mx < state[S_OX] or my < state[S_OY] then
         return
     end
     local gx = (mx - state[S_OX]) / CELL
     local gy = (my - state[S_OY]) / CELL
-    if gx >= state[S_COLS] then
-        return
-    end
-    if gy >= state[S_ROWS] then
+    if gx >= state[S_COLS] or gy >= state[S_ROWS] then
         return
     end
     state[S_HOVER] = 1
-    state[S_SEL_X] = gx
-    state[S_SEL_Y] = gy
+    state[S_SEL_X], state[S_SEL_Y] = gx, gy
 end
 
-function handle_mouse(mx, my, buttons)
+local function handle_mouse(mx, my, buttons)
     hit_cell(mx, my)
     local prev = state[S_MB]
     if state[S_HOVER] == 1 then
-        local gx = state[S_SEL_X]
-        local gy = state[S_SEL_Y]
-        if (buttons & 1) == 1 then
-            if (prev & 1) == 0 then
-                toggle_cell(state[S_BUF], gx, gy)
-            end
+        local gx, gy = state[S_SEL_X], state[S_SEL_Y]
+        if (buttons & 1) == 1 and (prev & 1) == 0 then
+            toggle_cell(state[S_BUF], gx, gy)
         end
-        if (buttons & 2) == 2 then
-            if (prev & 2) == 0 then
-                write_cell(state[S_BUF], gx, gy, 0)
-            end
+        if (buttons & 2) == 2 and (prev & 2) == 0 then
+            write_cell(state[S_BUF], gx, gy, 0)
         end
     end
     state[S_MB] = buttons
 end
 
-function handle_key(key, now)
+local function handle_key(key, now)
     if key == KEY_ESC then
         state[S_QUIT] = 1
     elseif key == KEY_SPACE then
@@ -625,7 +553,7 @@ function handle_key(key, now)
         step_life()
         state[S_LAST_STEP] = now
     elseif key == KEY_ENTER then
-        state[S_AUTO] = 1 - state[S_AUTO]
+        state[S_AUTO] = not state[S_AUTO]
         state[S_LAST_STEP] = now
     elseif key == KEY_UP then
         local d = state[S_DELAY] - DELAY_STEP
@@ -639,10 +567,7 @@ function handle_key(key, now)
             d = MAX_DELAY
         end
         state[S_DELAY] = d
-    elseif key == KEY_C_LOWER then
-        clear_grid()
-        state[S_AUTO] = 0
-    elseif key == KEY_C_UPPER then
+    elseif key == KEY_C_LOWER or key == KEY_C_UPPER then
         clear_grid()
         state[S_AUTO] = 0
     end
@@ -651,8 +576,7 @@ end
 -- -------------------------------------------------------------------- start
 print_str("LIFE | click cells | space step | enter run/pause | up/down speed | c clear | esc quit")
 if REPORT == 1 then
-    print(state)
-    print(grid_a)
+    print(state, grid_a)
 end
 
 if ENABLE == 1 then
@@ -662,8 +586,7 @@ if ENABLE == 1 then
 
     local avail_w = w - BOX_X * 2 - CELL * 2
     local avail_h = h - BOARD_Y - BOARD_GAP
-    local cols = avail_w / CELL
-    local rows = avail_h / CELL
+    local cols, rows = avail_w / CELL, avail_h / CELL
     if cols < 1 then
         cols = 1
     end
@@ -697,49 +620,32 @@ if ENABLE == 1 then
 
     draw_frame()
 
-    while 1 == 1 do
-        if quit_requested() == 1 then
-            break
-        end
-        if state[S_QUIT] == 1 then
+    while true do
+        if quit_requested() == 1 or state[S_QUIT] == 1 then
             break
         end
 
-        local now = now_ms()
-        local key = read_key()
-        local mx = mouse_x()
-        local my = mouse_y()
-        local mb = mouse_buttons()
-        local dirty = 0
+        local now, key = now_ms(), read_key()
+        local mx, my, mb = mouse_x(), mouse_y(), mouse_buttons()
+        local dirty = key ~= 0 or mx ~= state[S_MX] or
+                      my ~= state[S_MY] or mb ~= state[S_MB]
 
         if key ~= 0 then
             handle_key(key, now)
-            dirty = 1
         end
-        if mx ~= state[S_MX] then
-            dirty = 1
-        end
-        if my ~= state[S_MY] then
-            dirty = 1
-        end
-        if mb ~= state[S_MB] then
-            dirty = 1
-        end
-        if dirty == 1 then
-            state[S_MX] = mx
-            state[S_MY] = my
+        if dirty then
+            state[S_MX], state[S_MY] = mx, my
             handle_mouse(mx, my, mb)
         end
 
-        if state[S_AUTO] == 1 then
-            if (now - state[S_LAST_STEP]) >= state[S_DELAY] then
-                step_life()
-                state[S_LAST_STEP] = now
-                dirty = 1
-            end
+        if state[S_AUTO] == 1 and
+           (now - state[S_LAST_STEP]) >= state[S_DELAY] then
+            step_life()
+            state[S_LAST_STEP] = now
+            dirty = true
         end
 
-        if dirty == 1 then
+        if dirty then
             draw_frame()
         end
 
@@ -748,10 +654,8 @@ if ENABLE == 1 then
         end
 
         state[S_FRAMES] = state[S_FRAMES] + 1
-        if MAX_FRAMES ~= 0 then
-            if state[S_FRAMES] >= MAX_FRAMES then
-                break
-            end
+        if MAX_FRAMES ~= 0 and state[S_FRAMES] >= MAX_FRAMES then
+            break
         end
 
         sleep(FRAME_MS)
