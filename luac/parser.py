@@ -100,6 +100,28 @@ class Parser:
             node = self.located(nodes.If(cond, body, [node]), branch_token)
         return node
 
+    def parse_function_tail(self, token: Token):
+        """Parse a `function`/`local function` declaration after the keyword."""
+        name = self.expect('IDENT').text
+        self.expect('OP', '(')
+        params = []
+        if not self.at('OP', ')'):
+            params.append(self.expect('IDENT').text)
+            while self.accept('OP', ','):
+                params.append(self.expect('IDENT').text)
+        self.expect('OP', ')')
+        body = self.parse_block('end')
+        self.expect('KEYWORD', 'end')
+        return self.located(nodes.Function(name, params, body), token)
+
+    def parse_assign_target(self, name: str):
+        target = nodes.Var(name)
+        while self.accept('OP', '['):
+            index = self.parse_expr()
+            self.expect('OP', ']')
+            target = nodes.Index(target, index)
+        return target
+
     def parse_statement(self):
         if self.accept('KEYWORD', 'import'):
             token = self.expect('STRING')
@@ -107,14 +129,20 @@ class Parser:
 
         if self.accept('KEYWORD', 'local'):
             token = self.tokens[self.pos - 1]
+            if self.accept('KEYWORD', 'function'):
+                return self.parse_function_tail(token)
             names = [self.expect('IDENT').text]
             while self.accept('OP', ','):
                 names.append(self.expect('IDENT').text)
-            self.expect('OP', '=')
-            expr = self.parse_expr()
+            exprs = []
+            if self.accept('OP', '='):
+                exprs.append(self.parse_expr())
+                while self.accept('OP', ','):
+                    exprs.append(self.parse_expr())
             if len(names) == 1:
+                expr = exprs[0] if exprs else nodes.Int(0)
                 return self.located(nodes.Local(names[0], expr), token)
-            return self.located(nodes.LocalMulti(names, expr), token)
+            return self.located(nodes.LocalMulti(names, exprs), token)
 
         if self.accept('KEYWORD', 'const'):
             token = self.tokens[self.pos - 1]
@@ -125,9 +153,13 @@ class Parser:
         if self.at('KEYWORD', 'print'):
             token = self.advance()
             self.expect('OP', '(')
-            expr = self.parse_expr()
+            exprs = []
+            if not self.at('OP', ')'):
+                exprs.append(self.parse_expr())
+                while self.accept('OP', ','):
+                    exprs.append(self.parse_expr())
             self.expect('OP', ')')
-            return self.located(nodes.Print(expr), token)
+            return self.located(nodes.Print(exprs), token)
 
         if self.at('KEYWORD', 'if'):
             token = self.advance()
@@ -148,29 +180,30 @@ class Parser:
             start = self.parse_expr()
             self.expect('OP', ',')
             limit = self.parse_expr()
+            step = None
+            if self.accept('OP', ','):
+                step = self.parse_expr()
             self.expect('KEYWORD', 'do')
             body = self.parse_block('end')
             self.expect('KEYWORD', 'end')
-            return self.located(nodes.For(name, start, limit, body), token)
+            return self.located(nodes.For(name, start, limit, body, step), token)
+
+        if self.at('KEYWORD', 'repeat'):
+            token = self.advance()
+            body = self.parse_block('until')
+            self.expect('KEYWORD', 'until')
+            cond = self.parse_expr()
+            return self.located(nodes.Repeat(body, cond), token)
 
         if self.accept('KEYWORD', 'function'):
             token = self.tokens[self.pos - 1]
-            name = self.expect('IDENT').text
-            self.expect('OP', '(')
-            params = []
-            if not self.at('OP', ')'):
-                params.append(self.expect('IDENT').text)
-                while self.accept('OP', ','):
-                    params.append(self.expect('IDENT').text)
-            self.expect('OP', ')')
-            body = self.parse_block('end')
-            self.expect('KEYWORD', 'end')
-            return self.located(nodes.Function(name, params, body), token)
+            return self.parse_function_tail(token)
 
         if self.accept('KEYWORD', 'return'):
             token = self.tokens[self.pos - 1]
             if (self.at('KEYWORD', 'end') or self.at('KEYWORD', 'else') or
-                    self.at('KEYWORD', 'elseif') or self.at('EOF')):
+                    self.at('KEYWORD', 'elseif') or self.at('KEYWORD', 'until') or
+                    self.at('EOF')):
                 return self.located(nodes.Return(), token)
             return self.located(nodes.Return(self.parse_expr()), token)
 
@@ -187,17 +220,22 @@ class Parser:
             name = token.text
             if self.accept('OP', '('):
                 return self.located(nodes.Call(name, self.parse_args()), token)
-            target = nodes.Var(name)
-            while self.accept('OP', '['):
-                index = self.parse_expr()
-                self.expect('OP', ']')
-                target = nodes.Index(target, index)
+            targets = [self.parse_assign_target(name)]
+            while self.accept('OP', ','):
+                target_name = self.expect('IDENT').text
+                targets.append(self.parse_assign_target(target_name))
             self.expect('OP', '=')
-            if isinstance(target, nodes.Index):
-                return self.located(
-                    nodes.AssignIndex(target, self.parse_expr()), token
-                )
-            return self.located(nodes.Assign(name, self.parse_expr()), token)
+            exprs = [self.parse_expr()]
+            while self.accept('OP', ','):
+                exprs.append(self.parse_expr())
+            if len(targets) == 1 and len(exprs) == 1:
+                target = targets[0]
+                if isinstance(target, nodes.Index):
+                    return self.located(
+                        nodes.AssignIndex(target, exprs[0]), token
+                    )
+                return self.located(nodes.Assign(target.name, exprs[0]), token)
+            return self.located(nodes.AssignMulti(targets, exprs), token)
 
         token = self.peek()
         raise CompileError(f'line {token.line}: unexpected statement starting with {token.text}')
@@ -280,6 +318,10 @@ class Parser:
             node = nodes.Int(token.value)
         elif self.accept('STRING'):
             node = nodes.Str(token.value)
+        elif self.accept('KEYWORD', 'true'):
+            node = nodes.Int(1)
+        elif self.accept('KEYWORD', 'false'):
+            node = nodes.Int(0)
         elif self.accept('IDENT'):
             if self.accept('OP', '('):
                 node = nodes.Call(token.text, self.parse_args())

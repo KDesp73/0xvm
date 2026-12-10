@@ -95,7 +95,13 @@ calls possible without adding a runtime string type.
 ### Locals and calls
 
 Each function gets its own frame. Arguments are copied into local slots at
-entry, and the body uses `ENTER`, `LOCAL_GET`, and `LOCAL_SET`.
+entry, and the body uses `ENTER`, `LOCAL_GET`, and `LOCAL_SET`. An
+uninitialized `local x` is lowered to a zero store. Multiple assignment uses
+hidden frame slots to evaluate every right-hand expression before any target is
+written, which makes swaps and overlapping assignments safe.
+
+`local function name(...)` is collected like a regular top-level function; the
+`local` marker only affects the name's visibility in the source scope.
 
 Calls use the VM call stack directly:
 
@@ -140,12 +146,16 @@ The supported control flow maps directly to VM jumps:
 
 - `if` / `elseif` / `else`
 - `while`
-- numeric `for` with step `1`
+- numeric `for`, with an optional positive or negative step
+- `repeat ... until`
 - `break` and `continue`
 - function calls and `return`
 
-`elseif` is lowered as nested condition blocks. Loop `break` and `continue`
-targets are tracked by a codegen loop stack.
+`elseif` is lowered as nested condition blocks. `for` stores its limit and step
+in hidden locals and selects the comparison direction at runtime, so a
+non-constant step still works. `repeat` places its condition after the body and
+jumps back while the condition is zero. Loop `break` and `continue` targets are
+tracked by a codegen loop stack.
 
 Expressions cover integer arithmetic, comparisons, bitwise operators, logical
 `and`/`or`/`not`, hex literals, indexing, calls, and supported built-in

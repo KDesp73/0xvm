@@ -130,6 +130,8 @@ class Scope:
         self.arrays: dict[str, tuple[str, int, int | None, int | None]] = {}
         self.hidden_count = 0
         self.for_limits: dict[int, str] = {}
+        self.for_steps: dict[int, str] = {}
+        self.multi_temps: dict[int, list[tuple]] = {}
         self.slot_count = 0
 
     def declare(
@@ -271,11 +273,17 @@ class Codegen:
 
     def scan_statements(self, statements: list) -> None:
         for statement in statements:
-            if isinstance(statement, (nodes.Local, nodes.LocalMulti,
-                                     nodes.Assign, nodes.Print, nodes.Return,
+            if isinstance(statement, (nodes.Local, nodes.Assign, nodes.Return,
                                      nodes.Const)):
                 if statement.expr is not None:
                     self.scan_expr(statement.expr)
+            elif isinstance(statement, (nodes.LocalMulti, nodes.Print,
+                                       nodes.AssignMulti)):
+                for expr in statement.exprs:
+                    self.scan_expr(expr)
+                if isinstance(statement, nodes.AssignMulti):
+                    for target in statement.targets:
+                        self.scan_expr(target)
             elif isinstance(statement, nodes.AssignIndex):
                 self.scan_expr(statement.target.base)
                 self.scan_expr(statement.target.index)
@@ -289,9 +297,14 @@ class Codegen:
             elif isinstance(statement, nodes.While):
                 self.scan_expr(statement.cond)
                 self.scan_statements(statement.body)
+            elif isinstance(statement, nodes.Repeat):
+                self.scan_statements(statement.body)
+                self.scan_expr(statement.cond)
             elif isinstance(statement, nodes.For):
                 self.scan_expr(statement.start)
                 self.scan_expr(statement.limit)
+                if statement.step is not None:
+                    self.scan_expr(statement.step)
                 self.scan_statements(statement.body)
             elif isinstance(statement, nodes.Function):
                 self.scan_statements(statement.body)
@@ -354,16 +367,129 @@ class Codegen:
         else:
             raise CompileError('screen_size requires two local targets')
 
+    @staticmethod
+    def is_screen_size(statement: nodes.LocalMulti) -> bool:
+        return (
+            len(statement.exprs) == 1 and
+            isinstance(statement.exprs[0], nodes.Call) and
+            statement.exprs[0].name == 'screen_size'
+        )
+
     def emit_screen_size(self, statement: nodes.LocalMulti) -> None:
-        expr = statement.expr
-        if not isinstance(expr, nodes.Call) or expr.name != 'screen_size':
-            raise CompileError(
-                'multiple local targets are only supported for screen_size()'
-            )
+        if not self.is_screen_size(statement) or len(statement.names) != 2:
+            raise CompileError('screen_size requires two local targets')
+        expr = statement.exprs[0]
         self.check_intrinsic(expr)
         self.emit_instr('SCREEN_SIZE')
         for name in reversed(statement.names):
             self.emit_instr(f'LOCAL_SET {self.scope.index(name)}')
+
+    def plan_multi_temps(self, statement, count: int) -> None:
+        """Reserve hidden slots for the right-hand side of a multi-assignment."""
+        plan = []
+        for expr in statement.exprs:
+            if self.expr_is_string(expr):
+                addr = self.scope.hidden('multi_addr')
+                length = self.scope.hidden('multi_len')
+                plan.append((
+                    'string',
+                    self.scope.index(addr),
+                    self.scope.index(length),
+                    self.static_string_length(expr),
+                ))
+            else:
+                slot = self.scope.hidden('multi_tmp')
+                plan.append(('int', self.scope.index(slot), None, None))
+        for _ in range(count - len(statement.exprs)):
+            slot = self.scope.hidden('multi_tmp')
+            plan.append(('int', self.scope.index(slot), None, None))
+        self.scope.multi_temps[id(statement)] = plan
+
+    def emit_multi_values(self, statement) -> list:
+        plan = self.scope.multi_temps[id(statement)]
+        descs = []
+        for index, expr in enumerate(statement.exprs):
+            kind, first, second, _ = plan[index]
+            if kind == 'string':
+                self.emit_string_expr(expr)
+                self.emit_instr(f'LOCAL_SET {second}')
+                self.emit_instr(f'LOCAL_SET {first}')
+                descs.append(None)
+            else:
+                if (isinstance(expr, nodes.Call) and
+                        expr.name in ARRAY_CONSTRUCTORS):
+                    desc = self.emit_array_alloc(expr)
+                elif (isinstance(expr, nodes.Call) and
+                      expr.name in HEAP_CONSTRUCTORS):
+                    desc = self.emit_heap_alloc(expr)
+                else:
+                    self.emit_num(expr)
+                    desc = self.pointer_descriptor(expr)
+                self.emit_instr(f'LOCAL_SET {first}')
+                descs.append(desc)
+        for kind, first, _, _ in plan[len(statement.exprs):]:
+            self.emit_instr('PUSH 0')
+            self.emit_instr(f'LOCAL_SET {first}')
+            descs.append(None)
+        return descs
+
+    def assign_multi_locals(self, names: list, plan: list, descs: list) -> None:
+        for index, name in enumerate(names):
+            kind, first, second, length = plan[index]
+            if name in self.scope.strings:
+                if kind != 'string':
+                    raise CompileError('cannot assign an integer to a string')
+                addr, length_slot = self.scope.string_index(name)
+                self.emit_instr(f'LOCAL_GET {first}')
+                self.emit_instr(f'LOCAL_GET {second}')
+                self.emit_instr(f'LOCAL_SET {length_slot}')
+                self.emit_instr(f'LOCAL_SET {addr}')
+                self.scope.set_string_length(name, length)
+            else:
+                if kind == 'string':
+                    raise CompileError('cannot assign a string to an integer')
+                self.emit_instr(f'LOCAL_GET {first}')
+                self.emit_instr(f'LOCAL_SET {self.scope.index(name)}')
+                desc = descs[index]
+                if desc is None:
+                    self.scope.arrays.pop(name, None)
+                else:
+                    self.scope.arrays[name] = desc
+
+    def assign_multi_targets(self, targets: list, plan: list, descs: list) -> None:
+        for index, target in enumerate(targets):
+            kind, first, second, length = plan[index]
+            if isinstance(target, nodes.Var):
+                self.ensure_mutable(target.name)
+                if target.name in self.scope.strings:
+                    if kind != 'string':
+                        raise CompileError('cannot assign an integer to a string')
+                    addr, length_slot = self.scope.string_index(target.name)
+                    self.emit_instr(f'LOCAL_GET {first}')
+                    self.emit_instr(f'LOCAL_GET {second}')
+                    self.emit_instr(f'LOCAL_SET {length_slot}')
+                    self.emit_instr(f'LOCAL_SET {addr}')
+                    self.scope.set_string_length(target.name, length)
+                else:
+                    if kind == 'string':
+                        raise CompileError('cannot assign a string to an integer')
+                    self.emit_instr(f'LOCAL_GET {first}')
+                    self.emit_instr(
+                        f'LOCAL_SET {self.scope.index(target.name)}'
+                    )
+                    desc = descs[index]
+                    if desc is None:
+                        self.scope.arrays.pop(target.name, None)
+                    else:
+                        self.scope.arrays[target.name] = desc
+                continue
+            if kind == 'string':
+                raise CompileError('cannot assign a string through an index')
+            if self.expr_is_string(target.base):
+                raise CompileError('string bytes are read-only')
+            self.emit_instr(f'LOCAL_GET {first}')
+            _, width = self.emit_index_address(target)
+            self.emit_instr(STORE_OPS[width])
 
     def expr_is_string(self, expr) -> bool:
         if isinstance(expr, nodes.Str):
@@ -757,15 +883,32 @@ class Codegen:
                     else:
                         scope.declare(statement.name)
                 elif isinstance(statement, nodes.LocalMulti):
-                    for name in statement.names:
-                        scope.declare(name)
+                    if self.is_screen_size(statement):
+                        for name in statement.names:
+                            scope.declare(name)
+                    else:
+                        self.plan_multi_temps(statement, len(statement.names))
+                        for index, name in enumerate(statement.names):
+                            expr = (statement.exprs[index]
+                                    if index < len(statement.exprs) else None)
+                            if expr is not None and self.expr_is_string(expr):
+                                scope.declare_string(
+                                    name, self.static_string_length(expr)
+                                )
+                            else:
+                                scope.declare(name)
+                elif isinstance(statement, nodes.AssignMulti):
+                    self.plan_multi_temps(statement, len(statement.targets))
                 elif isinstance(statement, nodes.For):
                     scope.declare(statement.name)
                     scope.for_limits[id(statement)] = scope.hidden('for_limit')
+                    scope.for_steps[id(statement)] = scope.hidden('for_step')
                 elif isinstance(statement, nodes.If):
                     self.collect(statement.then_body, scope)
                     self.collect(statement.else_body, scope)
                 elif isinstance(statement, nodes.While):
+                    self.collect(statement.body, scope)
+                elif isinstance(statement, nodes.Repeat):
                     self.collect(statement.body, scope)
                 elif isinstance(statement, nodes.Function):
                     raise CompileError('nested functions are not supported')
@@ -914,7 +1057,15 @@ class Codegen:
         if isinstance(statement, nodes.LocalMulti):
             for name in statement.names:
                 self.ensure_mutable(name)
-            self.emit_screen_size(statement)
+            if self.is_screen_size(statement):
+                self.emit_screen_size(statement)
+                return
+            descs = self.emit_multi_values(statement)
+            self.assign_multi_locals(
+                statement.names,
+                self.scope.multi_temps[id(statement)],
+                descs,
+            )
             return
 
         if isinstance(statement, nodes.Local):
@@ -964,13 +1115,23 @@ class Codegen:
             self.emit_instr(STORE_OPS[width])
             return
 
+        if isinstance(statement, nodes.AssignMulti):
+            descs = self.emit_multi_values(statement)
+            self.assign_multi_targets(
+                statement.targets,
+                self.scope.multi_temps[id(statement)],
+                descs,
+            )
+            return
+
         if isinstance(statement, nodes.Print):
-            if self.expr_is_string(statement.expr):
-                self.emit_string_expr(statement.expr)
-                self.emit_instr('PRINT_STR')
-            else:
-                self.emit_num(statement.expr)
-                self.emit_instr('PRINT')
+            for expr in statement.exprs:
+                if self.expr_is_string(expr):
+                    self.emit_string_expr(expr)
+                    self.emit_instr('PRINT_STR')
+                else:
+                    self.emit_num(expr)
+                    self.emit_instr('PRINT')
             return
 
         if isinstance(statement, nodes.Call):
@@ -1038,29 +1199,64 @@ class Codegen:
             self.emit(end_label + ':')
             return
 
+        if isinstance(statement, nodes.Repeat):
+            body_label = self.label('repeat')
+            cond_label = self.label('repeat_until')
+            end_label = self.label('endrepeat')
+            self.emit(body_label + ':')
+            self.loop_stack.append((cond_label, end_label))
+            for child in statement.body:
+                self.emit_statement(child)
+            self.loop_stack.pop()
+            self.emit(cond_label + ':')
+            self.emit_num(statement.cond)
+            self.emit_instr(f'JMP_Z {body_label}')
+            self.emit(end_label + ':')
+            return
+
         if isinstance(statement, nodes.For):
             limit_name = self.scope.for_limits[id(statement)]
+            step_name = self.scope.for_steps[id(statement)]
             var = self.scope.index(statement.name)
             limit = self.scope.index(limit_name)
+            step = self.scope.index(step_name)
             cond_label = self.label('for')
+            body_label = self.label('for_body')
+            up_label = self.label('for_up')
             step_label = self.label('for_step')
             end_label = self.label('endfor')
             self.emit_num(statement.start)
             self.emit_instr(f'LOCAL_SET {var}')
             self.emit_num(statement.limit)
             self.emit_instr(f'LOCAL_SET {limit}')
+            if statement.step is None:
+                self.emit_instr('PUSH 1')
+            else:
+                self.emit_num(statement.step)
+            self.emit_instr(f'LOCAL_SET {step}')
             self.emit(cond_label + ':')
+            self.emit_instr(f'LOCAL_GET {step}')
+            self.emit_instr('PUSH 0')
+            self.emit_instr('CMP_LT')
+            self.emit_instr(f'JMP_Z {up_label}')
+            self.emit_instr(f'LOCAL_GET {var}')
+            self.emit_instr(f'LOCAL_GET {limit}')
+            self.emit_instr('CMP_GE')
+            self.emit_instr(f'JMP_Z {end_label}')
+            self.emit_instr(f'JMP {body_label}')
+            self.emit(up_label + ':')
             self.emit_instr(f'LOCAL_GET {var}')
             self.emit_instr(f'LOCAL_GET {limit}')
             self.emit_instr('CMP_LE')
             self.emit_instr(f'JMP_Z {end_label}')
+            self.emit(body_label + ':')
             self.loop_stack.append((step_label, end_label))
             for child in statement.body:
                 self.emit_statement(child)
             self.loop_stack.pop()
             self.emit(step_label + ':')
             self.emit_instr(f'LOCAL_GET {var}')
-            self.emit_instr('PUSH 1')
+            self.emit_instr(f'LOCAL_GET {step}')
             self.emit_instr('ADD')
             self.emit_instr(f'LOCAL_SET {var}')
             self.emit_instr(f'JMP {cond_label}')

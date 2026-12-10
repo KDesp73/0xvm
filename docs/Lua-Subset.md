@@ -67,12 +67,12 @@ Identifiers start with a letter or `_` and continue with letters, digits, or
 ```
 local print if then elseif else end while do for
 function return break continue const import
-and or not
+and or not repeat until true false
 ```
 
-There are no boolean literals. Comparisons produce the integers `1` and `0`.
-Logical `and`, `or`, and `not` operate on integer truthiness: `0` is false and
-any non-zero value is true.
+Comparisons produce the integers `1` and `0`. Logical `and`, `or`, and `not`
+operate on integer truthiness: `0` is false and any non-zero value is true.
+`true` and `false` are aliases for `1` and `0`.
 
 ### Literals
 
@@ -175,18 +175,36 @@ is a live block start, so the VM may still return `VM_ERR_BAD_ADDR`.
 
 ```lua
 local x = 1
+local empty            -- initialized to 0
 local w, h = screen_size()
+local a, b = 1, 2
 x = x + 2
 ```
 
-`local name = expr` declares a local. Multiple locals are only supported for
-`local w, h = screen_size()`. Locals have function-wide scope: declarations in
-nested blocks share the same function frame and are visible throughout that
-function. They are initialized when execution reaches the declaration.
+`local name = expr` declares a local. The initializer is optional and defaults
+to `0`. Multiple locals may be initialized from multiple expressions; missing
+right-hand values default to `0` and extra values are evaluated but discarded.
+Locals have function-wide scope: declarations in nested blocks share the same
+function frame and are visible throughout that function. They are initialized
+when execution reaches the declaration.
 
 Top-level locals are not global. Each function has its own frame and can see
 only constants, data labels, its parameters, and its own locals. Use `const`
 data tables for shared mutable state.
+
+### Local functions
+
+```lua
+local function double(x)
+    return x * 2
+end
+
+print(double(21))
+```
+
+`local function name(...)` declares a top-level function like `function`, but
+marks the name as local to the enclosing scope. As with regular functions,
+nested function definitions are not supported.
 
 ### Constants
 
@@ -285,19 +303,24 @@ fall through to the VM's address checks.
 x = expr
 row[0] = expr
 pointer[i] = expr
+a, b = b, a
 ```
 
-Both simple and indexed assignment are supported.
+Simple, indexed, and multiple assignment are supported. Multiple assignment
+evaluates every right-hand expression before storing any target, so swaps and
+overlapping assignments behave like Lua.
 
 ### Output
 
 ```lua
 print(42)          -- signed decimal + newline
 print("hello")     -- string bytes + newline
+print(a, b)        -- each value on its own line
 print_str(text)    -- string bytes + newline
 ```
 
-`print` selects the Console integer or string printer based on the expression.
+`print` selects the Console integer or string printer for each argument. Each
+argument is printed on its own line.
 
 ### Conditionals
 
@@ -340,11 +363,23 @@ end
 for j = 1, 3 do
     print(j)
 end
+
+for k = 10, 1, -2 do
+    print(k)
+end
+
+local n = 0
+repeat
+    n = n + 1
+until n == 3
 ```
 
 `while` runs until its condition is zero. `for name = start, limit do` counts
 from `start` to `limit` inclusive with an implicit step of `1`; `limit` is
-evaluated once. `break` and `continue` are valid only inside loops.
+evaluated once. An optional third value sets the step, which may be negative:
+`for i = start, limit, step do`. `repeat ... until cond` runs its body once and
+then repeats while `cond` is zero. `break` and `continue` are valid only inside
+loops.
 
 ### Calls
 
@@ -490,11 +525,9 @@ listing, and line breakpoints can use Lua source lines.
 
 - No general tables, metatables, or userdata.
 - No floating-point literals or arithmetic.
-- No boolean literals; use comparisons and the integer truthiness rules.
 - No string function parameters or string returns.
 - No nested functions or closures.
-- No generic `for`, `repeat`, `goto`, or multiple assignment except
-  `screen_size()`.
+- No generic `for` or `goto`.
 - No runtime bounds checking on arrays or pointers.
 - `slice` offsets must be compile-time non-negative integers.
 - Device intrinsics require a host that provides the corresponding device.
@@ -512,6 +545,8 @@ memory and a transparent assembly output.
 | `tests/lua/smoke.lua` | basic statements, loops, and output |
 | `tests/lua/functions.lua` | forward calls, recursion, statement calls, locals |
 | `tests/lua/control.lua` | `if`/`elseif`, `while`, `for`, `break`, `continue` |
+| `tests/lua/logic.lua` | `and`, `or`, `not`, short-circuiting, precedence |
+| `tests/lua/syntax.lua` | uninitialized locals, multiple assignment, loop steps, `repeat`, `true`/`false` |
 | `tests/lua/arrays.lua` | byte/word storage and dynamic indices |
 | `tests/lua/heap.lua` | allocation, typed pointer offsets, `free` |
 | `tests/lua/data.lua` | constants, `bytes`/`words`/`quads`, big-endian layout |

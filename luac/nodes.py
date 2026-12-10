@@ -78,7 +78,7 @@ class Local(Node):
 @dataclass
 class LocalMulti(Node):
     names: list[str]
-    expr: object
+    exprs: list
 
 
 @dataclass
@@ -94,8 +94,14 @@ class AssignIndex(Node):
 
 
 @dataclass
+class AssignMulti(Node):
+    targets: list
+    exprs: list
+
+
+@dataclass
 class Print(Node):
-    expr: object
+    exprs: list
 
 
 @dataclass
@@ -132,6 +138,13 @@ class For(Node):
     start: object
     limit: object
     body: list
+    step: object | None = None
+
+
+@dataclass
+class Repeat(Node):
+    body: list
+    cond: object
 
 
 @dataclass

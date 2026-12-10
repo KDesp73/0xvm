@@ -19,7 +19,7 @@ class Token:
 KEYWORDS = {
     'local', 'print', 'if', 'then', 'elseif', 'else', 'end', 'while', 'do',
     'for', 'function', 'return', 'break', 'continue', 'const', 'import',
-    'and', 'or', 'not',
+    'and', 'or', 'not', 'repeat', 'until', 'true', 'false',
 }
 
 TWO_CHAR_OPS = {'==', '~=', '<=', '>=', '<<', '>>'}

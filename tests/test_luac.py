@@ -32,7 +32,7 @@ class LuacTests(unittest.TestCase):
 
     def test_parser_respects_precedence(self):
         program = Parser.from_source('print(1 + 2 * 3)').parse_program()
-        expr = program[0].expr
+        expr = program[0].exprs[0]
         self.assertIsInstance(expr, nodes.Binary)
         self.assertEqual(expr.op, '+')
         self.assertIsInstance(expr.right, nodes.Binary)
@@ -74,7 +74,7 @@ class LuacTests(unittest.TestCase):
         self.assertIsInstance(function, nodes.Function)
         self.assertEqual(function.params, ['a'])
         self.assertIsInstance(function.body[0], nodes.Return)
-        call = program[1].expr
+        call = program[1].exprs[0]
         self.assertIsInstance(call, nodes.Call)
         self.assertEqual(call.name, 'f')
 
@@ -141,7 +141,7 @@ class LuacTests(unittest.TestCase):
         self.assertIsInstance(program[0].expr, nodes.Call)
         self.assertIsInstance(program[1], nodes.AssignIndex)
         self.assertIsInstance(program[1].target, nodes.Index)
-        self.assertIsInstance(program[2].expr, nodes.Index)
+        self.assertIsInstance(program[2].exprs[0], nodes.Index)
 
     def test_codegen_emits_array_data_and_accesses(self):
         asm = compile_source(
@@ -228,16 +228,16 @@ class LuacTests(unittest.TestCase):
             tokenize('0x')
 
     def test_parser_uses_bitwise_precedence(self):
-        and_expr = Parser.from_source('print(1 | 2 & 3)').parse_program()[0].expr
+        and_expr = Parser.from_source('print(1 | 2 & 3)').parse_program()[0].exprs[0]
         self.assertEqual(and_expr.op, '|')
         self.assertIsInstance(and_expr.right, nodes.Binary)
         self.assertEqual(and_expr.right.op, '&')
 
-        shift_expr = Parser.from_source('print(1 << 2 + 3)').parse_program()[0].expr
+        shift_expr = Parser.from_source('print(1 << 2 + 3)').parse_program()[0].exprs[0]
         self.assertEqual(shift_expr.op, '<<')
         self.assertEqual(shift_expr.right.op, '+')
 
-        compare_expr = Parser.from_source('print(1 & 2 == 3)').parse_program()[0].expr
+        compare_expr = Parser.from_source('print(1 & 2 == 3)').parse_program()[0].exprs[0]
         self.assertEqual(compare_expr.op, '==')
         self.assertEqual(compare_expr.left.op, '&')
 
@@ -249,13 +249,13 @@ class LuacTests(unittest.TestCase):
                             for t in tokens if t.text in ('and', 'or', 'not')))
 
     def test_parser_uses_boolean_precedence(self):
-        expr = Parser.from_source('print(a or b and not c)').parse_program()[0].expr
+        expr = Parser.from_source('print(a or b and not c)').parse_program()[0].exprs[0]
         self.assertEqual(expr.op, 'or')
         self.assertEqual(expr.right.op, 'and')
         self.assertIsInstance(expr.right.right, nodes.Unary)
         self.assertEqual(expr.right.right.op, 'not')
 
-        compare_expr = Parser.from_source('print(not a == b)').parse_program()[0].expr
+        compare_expr = Parser.from_source('print(not a == b)').parse_program()[0].exprs[0]
         self.assertEqual(compare_expr.op, '==')
         self.assertEqual(compare_expr.left.op, 'not')
 
@@ -366,7 +366,7 @@ class LuacTests(unittest.TestCase):
         program = Parser.from_source('local w, h = screen_size()').parse_program()
         self.assertIsInstance(program[0], nodes.LocalMulti)
         self.assertEqual(program[0].names, ['w', 'h'])
-        self.assertEqual(program[0].expr.name, 'screen_size')
+        self.assertEqual(program[0].exprs[0].name, 'screen_size')
 
     def test_codegen_emits_device_intrinsics(self):
         asm = compile_source(
@@ -409,9 +409,74 @@ class LuacTests(unittest.TestCase):
             with self.subTest(source=source), self.assertRaises(CompileError):
                 compile_source(source, 'bad.lua')
 
-    def test_multi_local_only_supports_screen_size(self):
-        with self.assertRaises(CompileError):
-            compile_source('local a, b = now_ms()', 'bad.lua')
+    def test_multi_local_supports_general_values(self):
+        asm = compile_source(
+            'local a, b = 1, 2\nlocal c, d = b, a\nprint(c, d)',
+            'multi.lua',
+        )
+        self.assertEqual(asm.count('    PRINT\n'), 2)
+
+    def test_local_without_initializer_defaults_to_zero(self):
+        asm = compile_source('local x\nprint(x)', 'init.lua')
+        self.assertIn('    PUSH 0\n    LOCAL_SET 0', asm)
+
+    def test_parser_accepts_multiple_assignment(self):
+        program = Parser.from_source('a, b = b, a').parse_program()
+        self.assertIsInstance(program[0], nodes.AssignMulti)
+        self.assertEqual([t.name for t in program[0].targets], ['a', 'b'])
+        self.assertEqual(len(program[0].exprs), 2)
+
+    def test_codegen_emits_swap(self):
+        asm = compile_source(
+            'local a = 1\nlocal b = 2\na, b = b, a\nprint(a, b)',
+            'swap.lua',
+        )
+        self.assertEqual(asm.count('    PRINT\n'), 2)
+
+    def test_parser_accepts_for_step(self):
+        program = Parser.from_source(
+            'for i = 3, 1, -1 do\n print(i)\nend'
+        ).parse_program()
+        self.assertIsInstance(program[0], nodes.For)
+        self.assertIsInstance(program[0].step, nodes.Unary)
+
+    def test_codegen_emits_descending_for(self):
+        asm = compile_source(
+            'for i = 3, 1, -1 do\n print(i)\nend',
+            'down.lua',
+        )
+        self.assertIn('CMP_LT', asm)
+        self.assertIn('CMP_GE', asm)
+
+    def test_parser_accepts_repeat_until(self):
+        program = Parser.from_source(
+            'local i = 0\nrepeat\n i = i + 1\nuntil i == 3\nprint(i)'
+        ).parse_program()
+        self.assertIsInstance(program[1], nodes.Repeat)
+
+    def test_codegen_emits_repeat_until(self):
+        asm = compile_source(
+            'local i = 0\nrepeat\n i = i + 1\nuntil i == 3',
+            'repeat.lua',
+        )
+        self.assertIn('__lua_repeat_until_', asm)
+        self.assertIn('JMP_Z __lua_repeat_', asm)
+
+    def test_boolean_literals_compile_to_integers(self):
+        program = Parser.from_source('print(true, false)').parse_program()
+        self.assertEqual(program[0].exprs[0].value, 1)
+        self.assertEqual(program[0].exprs[1].value, 0)
+
+    def test_local_function_is_accepted(self):
+        asm = compile_source(
+            'local function f(x)\n return x + 1\nend\nprint(f(1))',
+            'localfn.lua',
+        )
+        self.assertIn('__lua_fn_f:', asm)
+
+    def test_print_accepts_multiple_values(self):
+        asm = compile_source('print(1, 2, 3)', 'print.lua')
+        self.assertEqual(asm.count('    PRINT\n'), 3)
 
     def test_intrinsic_arity_is_checked(self):
         with self.assertRaises(CompileError):
