@@ -203,7 +203,19 @@ class Parser:
         raise CompileError(f'line {token.line}: unexpected statement starting with {token.text}')
 
     def parse_expr(self):
-        return self.parse_comparison()
+        return self.parse_or()
+
+    def parse_or(self):
+        node = self.parse_and()
+        while self.accept('KEYWORD', 'or'):
+            node = nodes.Binary('or', node, self.parse_and())
+        return node
+
+    def parse_and(self):
+        node = self.parse_comparison()
+        while self.accept('KEYWORD', 'and'):
+            node = nodes.Binary('and', node, self.parse_comparison())
+        return node
 
     def parse_comparison(self):
         node = self.parse_bit_or()
@@ -258,6 +270,8 @@ class Parser:
         if self.at('OP', '-') or self.at('OP', '~'):
             op = self.advance().text
             return nodes.Unary(op, self.parse_unary())
+        if self.accept('KEYWORD', 'not'):
+            return nodes.Unary('not', self.parse_unary())
         return self.parse_primary()
 
     def parse_primary(self):

@@ -550,8 +550,18 @@ class Codegen:
                 return wrap64(-operand)
             if expr.op == '~':
                 return wrap64(~operand)
+            if expr.op == 'not':
+                return int(operand == 0)
             return None
         if isinstance(expr, nodes.Binary):
+            if expr.op in ('and', 'or'):
+                left = self.const_value(expr.left)
+                if left is None:
+                    return None
+                truthy = left != 0
+                if expr.op == 'and':
+                    return self.const_value(expr.right) if truthy else left
+                return left if truthy else self.const_value(expr.right)
             left = self.const_value(expr.left)
             right = self.const_value(expr.right)
             if left is None or right is None:
@@ -837,9 +847,33 @@ class Codegen:
             elif expr.op == '~':
                 self.emit_num(expr.operand)
                 self.emit_instr('NOT')
+            elif expr.op == 'not':
+                self.emit_num(expr.operand)
+                self.emit_instr('LNOT')
             else:
                 raise CompileError(f'unsupported unary operator {expr.op!r}')
         elif isinstance(expr, nodes.Binary):
+            if expr.op == 'and':
+                end_label = self.label('and_end')
+                self.emit_num(expr.left)
+                self.emit_instr('DUP')
+                self.emit_instr(f'JMP_Z {end_label}')
+                self.emit_instr('POP')
+                self.emit_num(expr.right)
+                self.emit(end_label + ':')
+                return
+            if expr.op == 'or':
+                right_label = self.label('or_right')
+                end_label = self.label('or_end')
+                self.emit_num(expr.left)
+                self.emit_instr('DUP')
+                self.emit_instr(f'JMP_Z {right_label}')
+                self.emit_instr(f'JMP {end_label}')
+                self.emit(right_label + ':')
+                self.emit_instr('POP')
+                self.emit_num(expr.right)
+                self.emit(end_label + ':')
+                return
             self.emit_num(expr.left)
             self.emit_num(expr.right)
             op = (COMPARE_OPS.get(expr.op) or ARITH_OPS.get(expr.op) or

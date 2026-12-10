@@ -241,6 +241,56 @@ class LuacTests(unittest.TestCase):
         self.assertEqual(compare_expr.op, '==')
         self.assertEqual(compare_expr.left.op, '&')
 
+    def test_lexer_recognizes_boolean_keywords(self):
+        tokens = tokenize('a and b or not c')
+        self.assertEqual([t.text for t in tokens],
+                         ['a', 'and', 'b', 'or', 'not', 'c', '<eof>'])
+        self.assertTrue(all(t.kind == 'KEYWORD'
+                            for t in tokens if t.text in ('and', 'or', 'not')))
+
+    def test_parser_uses_boolean_precedence(self):
+        expr = Parser.from_source('print(a or b and not c)').parse_program()[0].expr
+        self.assertEqual(expr.op, 'or')
+        self.assertEqual(expr.right.op, 'and')
+        self.assertIsInstance(expr.right.right, nodes.Unary)
+        self.assertEqual(expr.right.right.op, 'not')
+
+        compare_expr = Parser.from_source('print(not a == b)').parse_program()[0].expr
+        self.assertEqual(compare_expr.op, '==')
+        self.assertEqual(compare_expr.left.op, 'not')
+
+    def test_codegen_emits_short_circuit_boolean_operators(self):
+        asm = compile_source(
+            'local a = 1\n'
+            'local b = 2\n'
+            'if a > 0 and b > 0 then\n'
+            '    print(a and b)\n'
+            'end\n'
+            'if a == 0 or b == 2 then\n'
+            '    print(not a)\n'
+            'end',
+            'logic.lua',
+        )
+        self.assertRegex(asm, r'    DUP\n    JMP_Z __lua_and_end_\d+\n')
+        self.assertRegex(asm, r'    DUP\n    JMP_Z __lua_or_right_\d+\n')
+        self.assertRegex(asm, r'    JMP __lua_or_end_\d+\n')
+        self.assertIn('    LNOT\n', asm)
+
+    def test_const_folds_short_circuit_booleans(self):
+        asm = compile_source(
+            'const A = 4 and 3\n'
+            'const B = 0 or 5\n'
+            'const C = not 2\n'
+            'const D = 0 and (1 / 0)\n'
+            'const E = 1 or (1 / 0)\n',
+            'logic.lua',
+        )
+        self.assertIn('EQU A 3', asm)
+        self.assertIn('EQU B 5', asm)
+        self.assertIn('EQU C 0', asm)
+        self.assertIn('EQU D 0', asm)
+        self.assertIn('EQU E 1', asm)
+
     def test_codegen_emits_bitwise_instructions(self):
         asm = compile_source(
             'print(0xFF)\n'

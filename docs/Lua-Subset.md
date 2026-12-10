@@ -67,9 +67,12 @@ Identifiers start with a letter or `_` and continue with letters, digits, or
 ```
 local print if then elseif else end while do for
 function return break continue const import
+and or not
 ```
 
 There are no boolean literals. Comparisons produce the integers `1` and `0`.
+Logical `and`, `or`, and `not` operate on integer truthiness: `0` is false and
+any non-zero value is true.
 
 ### Literals
 
@@ -239,6 +242,8 @@ From lowest to highest precedence:
 
 | Level | Operators | Meaning |
 | --- | --- | --- |
+| logical OR | `or` | short-circuit, returns the deciding operand |
+| logical AND | `and` | short-circuit, returns the deciding operand |
 | comparison | `== ~= < <= > >=` | integer comparisons |
 | bitwise OR | `|` | bitwise OR |
 | bitwise XOR | `~` | bitwise XOR |
@@ -246,12 +251,13 @@ From lowest to highest precedence:
 | shift | `<< >>` | left / right shift |
 | additive | `+ -` | addition / subtraction |
 | multiplicative | `* / %` | multiplication / division / remainder |
-| unary | `- ~` | negation / bitwise complement |
+| unary | `not - ~` | logical not / negation / bitwise complement |
 | primary | `expr`, `name(args)`, `value[index]`, `(expr)` | grouping, calls, indexing |
 
-Parentheses may be used to override precedence. Boolean `and`, `or`, `not`,
-concatenation, exponentiation, varargs, and method calls are not supported.
-Arithmetic on a string is a compile error.
+Parentheses may be used to override precedence. `and` and `or` short-circuit and
+return the deciding operand, like Lua; `not` returns `1` for `0` and `0` for any
+non-zero value. Concatenation, exponentiation, varargs, and method calls are not
+supported. Arithmetic on a string is a compile error.
 
 ### Data constructors
 
@@ -306,7 +312,16 @@ end
 ```
 
 `elseif` and `else` are optional. Conditions are integer expressions; `0` is
-false and any non-zero value is true.
+false and any non-zero value is true. Combine conditions with `and`, `or`, and
+`not` instead of nesting:
+
+```lua
+if x > 0 and y > 0 then
+    print("in the first quadrant")
+elseif x ~= 0 or y ~= 0 then
+    print("on an axis")
+end
+```
 
 ### Loops
 
@@ -428,7 +443,8 @@ if (mouse_buttons() & 1) == 1 then
 end
 ```
 
-Boolean `or` is not supported; use nested `if` or `elseif` instead.
+Combine device checks with `and`, `or`, and `not`; `and` and `or`
+short-circuit, so guarded expressions are safe.
 
 Screen, Controller, and timer devices depend on host capabilities. A CLI host
 provides Console only. Generated programs that call these intrinsics will run
@@ -474,7 +490,7 @@ listing, and line breakpoints can use Lua source lines.
 
 - No general tables, metatables, or userdata.
 - No floating-point literals or arithmetic.
-- No boolean operators or boolean literals.
+- No boolean literals; use comparisons and the integer truthiness rules.
 - No string function parameters or string returns.
 - No nested functions or closures.
 - No generic `for`, `repeat`, `goto`, or multiple assignment except

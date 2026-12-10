@@ -147,9 +147,11 @@ The supported control flow maps directly to VM jumps:
 `elseif` is lowered as nested condition blocks. Loop `break` and `continue`
 targets are tracked by a codegen loop stack.
 
-Expressions cover integer arithmetic, comparisons, bitwise operators, hex
-literals, indexing, calls, and supported built-in constructors. Comparisons
-produce integer `0` or `1`, matching the VM's boolean style.
+Expressions cover integer arithmetic, comparisons, bitwise operators, logical
+`and`/`or`/`not`, hex literals, indexing, calls, and supported built-in
+constructors. Comparisons and `not` produce integer `0` or `1`, matching the
+VM's boolean style. `and` and `or` short-circuit and evaluate to one of their
+operands, so the codegen emits `DUP`/`JMP_Z` guards around the right side.
 
 ## 7. Intrinsics and stdlib bindings
 
