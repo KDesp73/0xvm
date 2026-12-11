@@ -34,28 +34,23 @@
   const romButtons = Array.from(document.querySelectorAll('[data-rom]'));
 
   let startMs = performance.now();
-  let currentR = 0;
-  let currentG = 0;
-  let currentB = 0;
-  let frame = null;
-  let frameBytes = null;
+  let wasmModule = null;
   let screenW = 320;
   let screenH = 240;
 
-  /* The host keeps an offscreen framebuffer so a partially drawn VM frame is
-   * never presented. This mirrors the SDL3 host: CLEAR and PIXEL only write to
-   * the buffer, and DRAW presents the finished frame. */
-  function present() {
-    if (frame) ctx.putImageData(frame, 0, 0);
-  }
-
-  function fillFrame() {
-    for (let i = 0; i < frameBytes.length; i += 4) {
-      frameBytes[i] = currentR;
-      frameBytes[i + 1] = currentG;
-      frameBytes[i + 2] = currentB;
-      frameBytes[i + 3] = 255;
+  /* The C screen device owns the offscreen framebuffer. DRAW hands us its dirty
+   * rectangle, so the page copies only changed pixels and never presents a
+   * partially drawn frame. */
+  function presentDirty(pixels, x, y, width, height, stride) {
+    if (!wasmModule || width <= 0 || height <= 0) return;
+    const heap = wasmModule.HEAPU8;
+    const image = ctx.createImageData(width, height);
+    const bytesPerRow = width * 4;
+    for (let row = 0; row < height; row++) {
+      const start = pixels + ((y + row) * stride + x) * 4;
+      image.data.set(heap.subarray(start, start + bytesPerRow), row * bytesPerRow);
     }
+    ctx.putImageData(image, x, y);
   }
 
   /* The Emscripten library calls into this object. */
@@ -66,11 +61,8 @@
         canvas.height = height;
         screenSizeEl.textContent = `${width} × ${height}`;
         ctx.imageSmoothingEnabled = false;
-        frame = ctx.createImageData(width, height);
-        frameBytes = frame.data;
         this.reset();
-        this.clear();
-        present();
+        ctx.clearRect(0, 0, width, height);
       },
       reset() {
         startMs = performance.now();
@@ -78,25 +70,7 @@
       now() {
         return performance.now() - startMs;
       },
-      color(r, g, b) {
-        currentR = r;
-        currentG = g;
-        currentB = b;
-      },
-      pixel(x, y) {
-        if (!frame || x < 0 || y < 0 || x >= frame.width || y >= frame.height) return;
-        const i = (y * frame.width + x) * 4;
-        frameBytes[i] = currentR;
-        frameBytes[i + 1] = currentG;
-        frameBytes[i + 2] = currentB;
-        frameBytes[i + 3] = 255;
-      },
-      draw() {
-        present();
-      },
-      clear() {
-        fillFrame();
-      }
+      presentDirty
     },
     console: {
       write(text) {
@@ -149,6 +123,7 @@
         return path.endsWith('.wasm') ? wasmUrl : path;
       }
     });
+    wasmModule = mod;
 
     const api = {
       init: mod.cwrap('vmw_init', 'number', ['number', 'number']),

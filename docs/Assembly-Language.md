@@ -361,7 +361,7 @@ constant (for example `STD_ARITH`) before including it, then define your own.
 | `locals.asm` | `GET`/`SET` aliases for `LOCAL_GET`/`LOCAL_SET` |
 | `console.asm` | `PRINT_CHAR`, `PRINT`, `FPRINT`, `READ_INT`, `PRINT_STR`, `READ_STR` |
 | `ports.asm` | `SYS_*`, `CAPS_*`, `CONSOLE_*`, `SCREEN_*`, `CONTROLLER_*`, `TIMER_*` constants |
-| `screen.asm` | `SCREEN_SIZE`, `SET_COLOR`, `PLOT_XY`, `PLOT`, `DRAW`, `CLEAR` |
+| `screen.asm` | `SCREEN_SIZE`, `SET_COLOR`, `PLOT_XY`, `PLOT`, `DRAW`, `CLEAR`, `SET_PALETTE`, `FILL_XYWH`, `FILL`, `SET_SRC`, `SET_STRIDE`, `BLIT_XYWH`, `BLIT`, `TILE_XY`, `TILE`, `SPRITE_XY`, `SPRITE` |
 | `controller.asm` | `READ_KEY`, `QUIT_REQUESTED`, `READ_MOUSE_X`, `READ_MOUSE_Y`, `READ_MOUSE_BUTTONS` |
 | `timer.asm` | `NOW_MS` |
 | `mem.asm` | `MEMCPY`, `MEMSET`, `MEMZERO`, `MEMCMP` |
@@ -414,14 +414,30 @@ Optional devices:
 | `0x21` | `SCREEN_HEIGHT` | read | framebuffer height |
 | `0x22` | `SCREEN_COLOR` | write | RGB colour in the low 24 bits |
 | `0x23` | `SCREEN_PIXEL` | write | `x` in the high 16 bits, `y` in the low 16 |
-| `0x24` | `SCREEN_DRAW` | write | present the framebuffer (value ignored) |
+| `0x24` | `SCREEN_DRAW` | write | present the dirty region (value ignored) |
 | `0x25` | `SCREEN_CLEAR` | write | fill with the current colour (value ignored) |
+| `0x26` | `SCREEN_FILL` | write | fill a rectangle; packed `x/y/w/h` |
+| `0x27` | `SCREEN_SRC` | write | RAM address of the next blit source |
+| `0x28` | `SCREEN_STRIDE` | write | source row stride (`0` means the blit width) |
+| `0x29` | `SCREEN_BLIT` | write | indexed rectangle from RAM; packed `x/y/w/h` |
+| `0x2A` | `SCREEN_TILE` | write | 8x8 1-bit tile at `SRC`; packed `x/y` |
+| `0x2B` | `SCREEN_SPRITE` | write | 8x8 2-bit sprite at `SRC`; packed `x/y` |
+| `0x2C` | `SCREEN_PALETTE` | write | palette entry: `index << 24 | RGB` |
 | `0x30` | `CONTROLLER_KEY` | read | next key-down, `0` if none (consumes) |
 | `0x31` | `CONTROLLER_QUIT` | read | `1` after a close request |
 | `0x32` | `CONTROLLER_MOUSE_X` | read | pointer `x` in framebuffer pixels |
 | `0x33` | `CONTROLLER_MOUSE_Y` | read | pointer `y` in framebuffer pixels |
 | `0x34` | `CONTROLLER_MOUSE_BUTTONS` | read | button bitmask (`MOUSE_LEFT` `0x01`, `MOUSE_RIGHT` `0x02`, `MOUSE_MIDDLE` `0x04`) |
 | `0x40` | `TIMER_MS` | read | milliseconds since host start |
+
+Rectangle ports pack `x`, `y`, `width`, and `height` as
+`x << 48 | y << 32 | width << 16 | height`. `FILL` clips to the framebuffer.
+`BLIT` reads `width` palette indices per row from `SRC`, advancing by `STRIDE`
+(or `width` when `STRIDE` is `0`); `0xFF` is a transparent colour key. `TILE`
+and `SPRITE` read one 8-byte `.icn` or 16-byte `.chr` tile from `SRC`.
+`SPRITE` combines two bitplanes into palette indices `0..3` and leaves index
+`0` transparent. `DRAW` presents only pixels changed since the previous
+`DRAW`.
 
 Reads are synchronous, but only `CONSOLE_GETC`, `CONSOLE_GETI`, and
 `CONSOLE_GETS` block waiting for input. There is no ready/status port.

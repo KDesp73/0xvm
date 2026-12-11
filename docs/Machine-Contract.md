@@ -234,8 +234,15 @@ like SDL3:
 | `0x21` | `VM_SCREEN_HEIGHT` | read | framebuffer height in pixels |
 | `0x22` | `VM_SCREEN_COLOR` | write | RGB colour in the low 24 bits |
 | `0x23` | `VM_SCREEN_PIXEL` | write | `x` in the high 16 bits, `y` in the low 16 |
-| `0x24` | `VM_SCREEN_DRAW` | write | present the framebuffer (value ignored) |
+| `0x24` | `VM_SCREEN_DRAW` | write | present the dirty region (value ignored) |
 | `0x25` | `VM_SCREEN_CLEAR` | write | fill with the current colour (value ignored) |
+| `0x26` | `VM_SCREEN_FILL` | write | fill a rectangle; packed `x/y/w/h` |
+| `0x27` | `VM_SCREEN_SRC` | write | RAM address of the next blit source |
+| `0x28` | `VM_SCREEN_STRIDE` | write | source row stride (`0` means the blit width) |
+| `0x29` | `VM_SCREEN_BLIT` | write | indexed rectangle from RAM; packed `x/y/w/h` |
+| `0x2A` | `VM_SCREEN_TILE` | write | 8x8 1-bit tile at `SRC`; packed `x/y` |
+| `0x2B` | `VM_SCREEN_SPRITE` | write | 8x8 2-bit sprite at `SRC`; packed `x/y` |
+| `0x2C` | `VM_SCREEN_PALETTE` | write | palette entry: `index << 24 | RGB` |
 | `0x30` | `VM_CONTROLLER_KEY` | read | next key-down, `0` if none (consumes) |
 | `0x31` | `VM_CONTROLLER_QUIT` | read | `1` after a window-close request |
 | `0x32` | `VM_CONTROLLER_MOUSE_X` | read | pointer `x` in framebuffer pixels |
@@ -247,6 +254,23 @@ like SDL3:
 `VM_CAPS_SCREEN` (`0x02`), `VM_CAPS_CONTROLLER` (`0x04`), and `VM_CAPS_TIMER`
 (`0x08`). A ROM can branch on this mask before touching optional devices. The
 supplied hosts always provide the Console.
+
+The rectangle ports pack `x`, `y`, `width`, and `height` into one cell:
+`x << 48 | y << 32 | width << 16 | height`, with each field in the low 16 bits.
+`FILL` clips the rectangle to the framebuffer. `BLIT` reads `width` bytes per
+source row starting at `SRC`, advancing by `STRIDE` (or `width` when `STRIDE` is
+`0`); each byte indexes the palette and `0xFF` is transparent.
+`TILE` reads eight 1-bit rows from `SRC` and draws set bits with the current
+colour. `SPRITE` reads two 8-byte bitplanes from `SRC`, combining them into
+palette indices `0..3`; index `0` is transparent. `PALETTE` default entries are
+the Deep Ink canvas, ink, structure, and accent colours; higher entries start
+black.
+
+`DRAW` presents only the union of pixels changed since the previous `DRAW`,
+which lets a host update one texture rectangle instead of reading the whole
+framebuffer. Hosts may present more than the dirty rectangle but must never
+show less. `CLEAR`, `PIXEL`, `FILL`, `BLIT`, `TILE`, and `SPRITE` all update the
+dirty region.
 
 Screen, Controller, and timer ports are optional: using them depends on a host
 that provides them, and reads of unprovided ports return `VM_ERR_IO`.

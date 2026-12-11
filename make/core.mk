@@ -30,6 +30,10 @@ $(BUILD_DIR)/host.o: $(APPS_DIR)/common/host.c $(APPS_DIR)/common/host.h | $(BUI
 	@echo "[INFO] Compiling shared host devices"
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+$(BUILD_DIR)/screen.o: $(APPS_DIR)/common/screen.c $(APPS_DIR)/common/screen.h | $(BUILD_DIR)
+	@echo "[INFO] Compiling shared screen device"
+	$(CC) $(CFLAGS) -c -o $@ $<
+
 ifneq ($(SDL_HOST),)
 $(SDL_HOST): CFLAGS += $(SDL3_CFLAGS)
 $(SDL_HOST): LDFLAGS += $(SDL3_LIBS)
@@ -40,10 +44,10 @@ $(SDL_HOST): $(HOSTS_DIR)/sdl3/main.c $(BOOT_HDR) $(COMMON_OBJ) $(LIB_STATIC) | 
 endif
 
 ifeq ($(EMCC_FOUND),yes)
-$(WASM_JS): $(SRC) $(WASM_DIR)/main.c $(WASM_DIR)/library.js $(INCLUDE_DIR)/vm.h $(BOOT_HDR) | $(BUILD_DIR)
+$(WASM_JS): $(SRC) $(WASM_DIR)/main.c $(APPS_DIR)/common/screen.c $(APPS_DIR)/common/screen.h $(WASM_DIR)/library.js $(INCLUDE_DIR)/vm.h $(BOOT_HDR) | $(BUILD_DIR)
 	@echo "[INFO] Building browser/WASM host"
-	$(EMCC) $(SRC) $(WASM_DIR)/main.c --js-library $(WASM_DIR)/library.js \
-		-I$(INCLUDE_DIR) -I$(BUILD_DIR) -O2 --no-entry \
+	$(EMCC) $(SRC) $(WASM_DIR)/main.c $(APPS_DIR)/common/screen.c --js-library $(WASM_DIR)/library.js \
+		-I$(INCLUDE_DIR) -I$(BUILD_DIR) -I$(APPS_DIR)/common -O2 --no-entry \
 		-sMODULARIZE=1 -sEXPORT_NAME=create0xvm \
 		-sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 \
 		-sSTACK_SIZE=65536 \

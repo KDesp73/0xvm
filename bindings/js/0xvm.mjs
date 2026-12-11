@@ -100,6 +100,7 @@ export class Screen {
     this.current = [0, 0, 0];
     this.startMs = Date.now();
     this.onFrame = null;
+    this.module = null;
     this.init(width, height);
   }
 
@@ -146,6 +147,22 @@ export class Screen {
   draw() {
     this.presented += 1;
     if (this.onFrame) this.onFrame(this);
+  }
+
+  /* Called by the WASM screen device on DRAW. The C side owns the real
+   * framebuffer; mirror only the dirty region into `data` so getPixel and
+   * toImageData keep working. */
+  presentDirty(pixels, x, y, width, height, stride) {
+    const heap = this.module && this.module.HEAPU8;
+    if (heap && width > 0 && height > 0) {
+      const bytesPerRow = width * 4;
+      for (let row = 0; row < height; row++) {
+        const start = pixels + ((y + row) * stride + x) * 4;
+        const dst = ((y + row) * this.width + x) * 4;
+        this.data.set(heap.subarray(start, start + bytesPerRow), dst);
+      }
+    }
+    this.draw();
   }
 
   getPixel(x, y) {
@@ -200,6 +217,7 @@ export class Vm {
     this.height = options.height ?? 240;
     this.status = STATUS.VM_OK;
     this.screen = new Screen(this.width, this.height);
+    this.screen.module = module;
     if (options.onFrame) this.screen.onFrame = options.onFrame;
     this.console = new Console();
     if (options.onOutput) this.console.onWrite = options.onOutput;

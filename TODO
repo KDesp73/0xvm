@@ -25,7 +25,7 @@ TODO: Export modes [Single-file HTML with an embedded ROM, C array header, and n
 TODO: Conformance vectors [Language-agnostic ROM plus input to output/ticks/framebuffer-hash test vectors]
 TODO: Second emulator [Independent Python/Rust/JS implementation and differential testing]
 TODO: Fuzzing and sanitizers [Fuzz the assembler, ROM loader, and VM; run ASan/UBSan; property tests for atomic errors]
-TODO: Graphics blitter [Tile/sprite/blit ports and dirty-rectangle present to reduce per-pixel port cost]
+DONE: Graphics blitter [Tile/sprite/blit ports and dirty-rectangle present to reduce per-pixel port cost]
 TODO: Time-travel debugger [Record/replay input traces, state snapshots, and rewind in 0xdb; within-host save states]
 TODO: Hardware port [ESP32-S3/RP2040/Playdate/conference badge]
 TODO: Education [Build-a-VM course, annotated walkthrough, browser step-through visualizer, and printable opcode card]

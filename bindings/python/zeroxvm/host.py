@@ -38,11 +38,20 @@ from ._ffi import (
     VM_CONTROLLER_QUIT,
     VM_HOST_YIELD,
     VM_RAM_SIZE,
+    VM_SCREEN_BLIT,
     VM_SCREEN_CLEAR,
     VM_SCREEN_COLOR,
     VM_SCREEN_DRAW,
+    VM_SCREEN_FILL,
     VM_SCREEN_HEIGHT,
+    VM_SCREEN_PALETTE,
+    VM_SCREEN_PALETTE_ENTRIES,
     VM_SCREEN_PIXEL,
+    VM_SCREEN_SPRITE,
+    VM_SCREEN_SRC,
+    VM_SCREEN_STRIDE,
+    VM_SCREEN_TILE,
+    VM_SCREEN_TRANSPARENT,
     VM_SCREEN_WIDTH,
     VM_SYS_CAPS,
     VM_SYS_DEBUG,
@@ -175,12 +184,34 @@ class Console:
             raise DeviceError(f"console write port 0x{port:02X}")
 
 
+_DEFAULT_PALETTE = (
+    (0x06, 0x09, 0x07),  # 0 canvas
+    (0xF2, 0xF6, 0xF0),  # 1 ink
+    (0x2A, 0x35, 0x2C),  # 2 structure
+    (0xB9, 0xE5, 0xAD),  # 3 accent
+)
+
+
+def _unpack_rect(value: int) -> tuple[int, int, int, int]:
+    value &= 0xFFFFFFFFFFFFFFFF
+    return (
+        (value >> 48) & 0xFFFF,
+        (value >> 32) & 0xFFFF,
+        (value >> 16) & 0xFFFF,
+        value & 0xFFFF,
+    )
+
+
 class Screen:
     """Screen ports backed by a host framebuffer."""
 
     def __init__(self, width: int = 320, height: int = 240) -> None:
         self.framebuffer = Framebuffer(width, height)
         self.color = (0, 0, 0)
+        self.palette = [(0, 0, 0)] * VM_SCREEN_PALETTE_ENTRIES
+        self.palette[: len(_DEFAULT_PALETTE)] = list(_DEFAULT_PALETTE)
+        self.src = 0
+        self.stride = 0
 
     @property
     def width(self) -> int:
@@ -197,7 +228,7 @@ class Screen:
             return self.height
         raise DeviceError(f"screen read port 0x{port:02X}")
 
-    def write_port(self, port: int, value: int) -> None:
+    def write_port(self, port: int, value: int, vm: Optional[VmState] = None) -> None:
         if port == VM_SCREEN_COLOR:
             value &= 0xFFFFFF
             self.color = ((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF)
@@ -211,8 +242,75 @@ class Screen:
             self.framebuffer.clear(self.color)
         elif port == VM_SCREEN_DRAW:
             self.framebuffer.present()
+        elif port == VM_SCREEN_FILL:
+            x, y, w, h = _unpack_rect(value)
+            self.framebuffer.fill_rect(x, y, w, h, self.color)
+        elif port == VM_SCREEN_SRC:
+            self.src = value & 0xFFFF
+        elif port == VM_SCREEN_STRIDE:
+            self.stride = value & 0xFFFF
+        elif port == VM_SCREEN_PALETTE:
+            index = (value >> 24) & 0xFF
+            rgb = value & 0xFFFFFF
+            self.palette[index] = (
+                (rgb >> 16) & 0xFF,
+                (rgb >> 8) & 0xFF,
+                rgb & 0xFF,
+            )
+        elif port in (VM_SCREEN_BLIT, VM_SCREEN_TILE, VM_SCREEN_SPRITE):
+            if vm is None:
+                raise DeviceError("screen blit needs VM RAM")
+            if port == VM_SCREEN_BLIT:
+                x, y, w, h = _unpack_rect(value)
+                self._blit(vm, x, y, w, h)
+            else:
+                x = (value >> 16) & 0xFFFF
+                y = value & 0xFFFF
+                if port == VM_SCREEN_TILE:
+                    self._tile(vm, x, y)
+                else:
+                    self._sprite(vm, x, y)
         else:
             raise DeviceError(f"screen write port 0x{port:02X}")
+
+    def _blit(self, vm: VmState, x: int, y: int, w: int, h: int) -> None:
+        if w <= 0 or h <= 0:
+            return
+        stride = self.stride or w
+        end = self.src + (h - 1) * stride + w
+        if end > VM_RAM_SIZE:
+            raise DeviceError("blit source outside RAM")
+        for row in range(h):
+            start = self.src + row * stride
+            line = bytes(vm.mem[start : start + w])
+            for col, index in enumerate(line):
+                if index != VM_SCREEN_TRANSPARENT:
+                    self.framebuffer.set_pixel(
+                        x + col, y + row, self.palette[index]
+                    )
+
+    def _tile(self, vm: VmState, x: int, y: int) -> None:
+        if self.src + 8 > VM_RAM_SIZE:
+            raise DeviceError("tile source outside RAM")
+        tile = bytes(vm.mem[self.src : self.src + 8])
+        for row, bits in enumerate(tile):
+            for col in range(8):
+                if bits & (0x80 >> col):
+                    self.framebuffer.set_pixel(x + col, y + row, self.color)
+
+    def _sprite(self, vm: VmState, x: int, y: int) -> None:
+        if self.src + 16 > VM_RAM_SIZE:
+            raise DeviceError("sprite source outside RAM")
+        data = bytes(vm.mem[self.src : self.src + 16])
+        plane0, plane1 = data[:8], data[8:]
+        for row in range(8):
+            for col in range(8):
+                bit = 7 - col
+                index = ((plane0[row] >> bit) & 1) | (((plane1[row] >> bit) & 1) << 1)
+                if index:
+                    self.framebuffer.set_pixel(
+                        x + col, y + row, self.palette[index]
+                    )
 
 
 class Controller:
@@ -356,8 +454,8 @@ class Host:
                 raise VmHalt
             elif VM_CONSOLE_PUTC <= port <= VM_CONSOLE_GETS:
                 self.console.write_port(port, value, vm)
-            elif self.screen is not None and VM_SCREEN_COLOR <= port <= VM_SCREEN_CLEAR:
-                self.screen.write_port(port, value)
+            elif self.screen is not None and VM_SCREEN_COLOR <= port <= VM_SCREEN_PALETTE:
+                self.screen.write_port(port, value, vm)
             elif port == VM_HOST_YIELD:
                 self.yielded = True
             else:

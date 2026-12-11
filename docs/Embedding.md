@@ -246,7 +246,7 @@ The reference port map is in
 | --- | --- | --- |
 | `0x00`–`0x03` | System: version, debug flag, halt, capabilities | Yes |
 | `0x10`–`0x1B` | Console: bytes, integers, floats, lines | Yes |
-| `0x20`–`0x25` | Screen: size, colour, pixel, draw, clear | Optional |
+| `0x20`–`0x2C` | Screen: size, colour, pixel, draw, clear, fill, blitter, palette | Optional |
 | `0x30`–`0x34` | Controller: keys, quit, pointer | Optional |
 | `0x40` | Timer: milliseconds since host start | Optional |
 
@@ -296,20 +296,29 @@ register getters. Use them instead of hand-decoding memory when possible.
 
 ## 7. Framebuffer hosts
 
-The Screen device is deliberately minimal: colour, pixel, clear, draw. The
-machine does not own a framebuffer; your host does. A typical host:
+The Screen device owns a colour, a palette, and an RGBA or RGB framebuffer.
+The machine does not own the framebuffer; your host does. A typical host:
 
-1. Allocates an RGBA or RGB buffer of `width * height`.
+1. Allocates an RGBA or RGB buffer of `width * height` and a 256-entry palette.
 2. Implements `SCREEN_WIDTH` and `SCREEN_HEIGHT` reads.
 3. On `SCREEN_COLOR`, record the current RGB triple.
 4. On `SCREEN_PIXEL`, decode `x = value >> 16` and `y = value & 0xFFFF`,
    bounds-check, and write the pixel.
-5. On `SCREEN_CLEAR`, fill the buffer with the current colour.
-6. On `SCREEN_DRAW`, present the buffer to the window, canvas, or file.
+5. On `SCREEN_CLEAR` or `SCREEN_FILL`, fill the whole buffer or packed
+   `x/y/w/h` rectangle with the current colour.
+6. On `SCREEN_SRC` and `SCREEN_STRIDE`, record the source address and row
+   stride. On `SCREEN_BLIT`, copy palette indices from RAM; `0xFF` is
+   transparent.
+7. On `SCREEN_TILE` or `SCREEN_SPRITE`, decode one 8-byte 1-bit or 16-byte
+   2-bit tile from RAM. Palette index `0` is transparent for sprites.
+8. On `SCREEN_PALETTE`, set the entry selected by `value >> 24`.
+9. Track the union of changed pixels and present that dirty rectangle on
+   `SCREEN_DRAW`.
 
 If the pixel is out of bounds, return `VM_ERR_IO`; do not silently clamp unless
-your host documents that behavior. The bundled Python and Rust hosts reject
-out-of-range pixels, matching the browser host.
+your host documents that behavior. Rectangle fills and blits clip to the
+framebuffer. The bundled Python, Rust, JavaScript, SDL3, and browser hosts share
+these semantics.
 
 Each `SCREEN_DRAW` is a natural frame boundary. For a graphical app, run a budget
 of instructions per animation frame and present only when `DRAW` fired. The

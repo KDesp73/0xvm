@@ -10,15 +10,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "screen.h"
 #include "vm.h"
 #include "boot_rom.h"
 
 /* Implemented by hosts/wasm/library.js. */
 extern void vmw_js_screen_init(int width, int height);
-extern void vmw_js_screen_color(int r, int g, int b);
-extern void vmw_js_screen_pixel(int x, int y);
-extern void vmw_js_screen_draw(void);
-extern void vmw_js_screen_clear(void);
+extern void vmw_js_screen_present(const uint8_t *pixels, int x, int y,
+                                  int width, int height, int stride);
 extern void vmw_js_timer_reset(void);
 extern double vmw_js_now_ms(void);
 extern void vmw_js_console_write(const char *text, size_t len);
@@ -28,8 +27,7 @@ extern void vmw_js_console_write(const char *text, size_t len);
 #define WEB_LINE_CAP     256u
 
 typedef struct {
-    int width, height;
-    uint32_t color;
+    VmScreen screen;
     bool debug;
     bool quit;
 
@@ -188,11 +186,8 @@ static VmStatus web_read(void *ctx, VmState *vm, uint8_t port, int64_t *out)
             return VM_OK;
 
         case VM_SCREEN_WIDTH:
-            *out = d->width;
-            return VM_OK;
         case VM_SCREEN_HEIGHT:
-            *out = d->height;
-            return VM_OK;
+            return vm_screen_read(&d->screen, port, out);
 
         case VM_CONTROLLER_KEY:
             *out = d->key_len > 0u ? d->keys[d->key_head] : 0;
@@ -289,27 +284,25 @@ static VmStatus web_write(void *ctx, VmState *vm, uint8_t port, int64_t value)
             return VM_OK;
         }
 
-        case VM_SCREEN_COLOR: {
-            d->color = (uint32_t)(uint64_t)value & 0xFFFFFFu;
-            vmw_js_screen_color((int)((d->color >> 16) & 0xFFu),
-                                (int)((d->color >> 8) & 0xFFu),
-                                (int)(d->color & 0xFFu));
-            return VM_OK;
-        }
-        case VM_SCREEN_PIXEL: {
-            uint64_t packed = (uint64_t)value;
-            int x = (int)((packed >> 16) & 0xFFFFu);
-            int y = (int)(packed & 0xFFFFu);
-            if (x >= d->width || y >= d->height) return VM_ERR_IO;
-            vmw_js_screen_pixel(x, y);
-            return VM_OK;
-        }
-        case VM_SCREEN_DRAW:
-            vmw_js_screen_draw();
-            return VM_OK;
+        case VM_SCREEN_COLOR:
+        case VM_SCREEN_PIXEL:
         case VM_SCREEN_CLEAR:
-            vmw_js_screen_clear();
+        case VM_SCREEN_FILL:
+        case VM_SCREEN_SRC:
+        case VM_SCREEN_STRIDE:
+        case VM_SCREEN_BLIT:
+        case VM_SCREEN_TILE:
+        case VM_SCREEN_SPRITE:
+        case VM_SCREEN_PALETTE:
+            return vm_screen_write(&d->screen, vm->mem, port, value);
+        case VM_SCREEN_DRAW: {
+            int x, y, w, h;
+            if (!vm_screen_dirty(&d->screen, &x, &y, &w, &h)) return VM_OK;
+            vmw_js_screen_present(d->screen.rgba, x, y, w, h,
+                                  d->screen.width);
+            vm_screen_presented(&d->screen);
             return VM_OK;
+        }
         case 0x41u: /* host extension: yield until the next animation frame */
             d->sleep_requested = true;
             return VM_OK;
@@ -358,9 +351,11 @@ EMSCRIPTEN_KEEPALIVE int vmw_init(int width, int height)
     if (width < 16 || width > 4096 || height < 16 || height > 4096)
         return (int)VM_ERR_BAD_IP;
 
+    vm_screen_free(&g_web.screen);
     memset(&g_web, 0, sizeof g_web);
-    g_web.width = width;
-    g_web.height = height;
+    g_ready = false;
+    if (!vm_screen_init(&g_web.screen, width, height))
+        return (int)VM_ERR_IO;
 
     vm_init(&g_vm);
     g_device.ctx = &g_web;

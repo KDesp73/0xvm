@@ -9,28 +9,16 @@ mergeInto(LibraryManager.library, {
     if (s && typeof s.init === 'function') s.init(width, height);
   },
 
-  vmw_js_screen_color: function(r, g, b) {
+  /* The C screen device owns the RGBA framebuffer. DRAW passes the buffer
+   * pointer plus the accumulated dirty rectangle; hosts copy that region. */
+  vmw_js_screen_present: function(pixels, x, y, width, height, stride) {
     var h = globalThis.__0xvmHost;
     var s = h && h.screen;
-    if (s && typeof s.color === 'function') s.color(r, g, b);
-  },
-
-  vmw_js_screen_pixel: function(x, y) {
-    var h = globalThis.__0xvmHost;
-    var s = h && h.screen;
-    if (s && typeof s.pixel === 'function') s.pixel(x, y);
-  },
-
-  vmw_js_screen_draw: function() {
-    var h = globalThis.__0xvmHost;
-    var s = h && h.screen;
-    if (s && typeof s.draw === 'function') s.draw();
-  },
-
-  vmw_js_screen_clear: function() {
-    var h = globalThis.__0xvmHost;
-    var s = h && h.screen;
-    if (s && typeof s.clear === 'function') s.clear();
+    if (s && typeof s.presentDirty === 'function') {
+      s.presentDirty(pixels, x, y, width, height, stride);
+    } else if (s && typeof s.draw === 'function') {
+      s.draw();
+    }
   },
 
   vmw_js_timer_reset: function() {

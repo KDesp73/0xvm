@@ -14,11 +14,10 @@ FrameCallback = Callable[["Framebuffer"], None]
 
 
 class Framebuffer:
-    """An RGBA8 framebuffer with helpers for saving PPM/PNG images.
+    """An RGBA8 framebuffer with dirty-rectangle tracking.
 
-    Pixel writes are intentionally simple: the 0xvm Screen device is a
-    per-pixel port, so a larger blitter belongs in the host if an application
-    needs it.
+    ``present`` reports the union of changed pixels through :meth:`dirty_rect`
+    so a window or canvas can update only the region that changed.
     """
 
     def __init__(self, width: int, height: int) -> None:
@@ -29,14 +28,62 @@ class Framebuffer:
         self.data = bytearray(self.width * self.height * 4)
         self.presented = 0
         self.on_frame: Optional[FrameCallback] = None
+        self._dirty: Optional[tuple[int, int, int, int]] = (
+            0,
+            0,
+            self.width,
+            self.height,
+        )
 
     @property
     def size(self) -> tuple[int, int]:
         return self.width, self.height
 
+    def _mark_rect(self, x: int, y: int, w: int, h: int) -> None:
+        if w <= 0 or h <= 0:
+            return
+        x0, y0 = max(0, x), max(0, y)
+        x1, y1 = min(self.width, x + w), min(self.height, y + h)
+        if x0 >= x1 or y0 >= y1:
+            return
+        current = self._dirty
+        if current is None:
+            self._dirty = (x0, y0, x1, y1)
+        else:
+            self._dirty = (
+                min(current[0], x0),
+                min(current[1], y0),
+                max(current[2], x1),
+                max(current[3], y1),
+            )
+
+    def dirty_rect(self) -> Optional[tuple[int, int, int, int]]:
+        """Return ``(x, y, w, h)`` changed since the last present, or ``None``."""
+        if self._dirty is None:
+            return None
+        x0, y0, x1, y1 = self._dirty
+        return (x0, y0, x1 - x0, y1 - y0)
+
     def clear(self, rgb: tuple[int, int, int] = (0, 0, 0)) -> None:
         r, g, b = (max(0, min(255, int(c))) for c in rgb)
         self.data[:] = bytes((r, g, b, 255)) * (self.width * self.height)
+        self._mark_rect(0, 0, self.width, self.height)
+
+    def fill_rect(
+        self, x: int, y: int, w: int, h: int, rgb: tuple[int, int, int]
+    ) -> None:
+        if w <= 0 or h <= 0:
+            return
+        x0, y0 = max(0, x), max(0, y)
+        x1, y1 = min(self.width, x + w), min(self.height, y + h)
+        if x0 >= x1 or y0 >= y1:
+            return
+        r, g, b = (max(0, min(255, int(c))) for c in rgb)
+        row = bytes((r, g, b, 255)) * (x1 - x0)
+        for py in range(y0, y1):
+            offset = (py * self.width + x0) * 4
+            self.data[offset : offset + len(row)] = row
+        self._mark_rect(x0, y0, x1 - x0, y1 - y0)
 
     def set_pixel(self, x: int, y: int, rgb: tuple[int, int, int]) -> None:
         if x < 0 or y < 0 or x >= self.width or y >= self.height:
@@ -44,6 +91,7 @@ class Framebuffer:
         r, g, b = (max(0, min(255, int(c))) for c in rgb)
         offset = (y * self.width + x) * 4
         self.data[offset : offset + 4] = bytes((r, g, b, 255))
+        self._mark_rect(x, y, 1, 1)
 
     def get_pixel(self, x: int, y: int) -> tuple[int, int, int, int]:
         if x < 0 or y < 0 or x >= self.width or y >= self.height:
@@ -55,6 +103,7 @@ class Framebuffer:
         self.presented += 1
         if self.on_frame is not None:
             self.on_frame(self)
+        self._dirty = None
 
     def as_rgba(self) -> bytes:
         return bytes(self.data)

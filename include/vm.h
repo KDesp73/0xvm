@@ -51,8 +51,17 @@ struct VmState;
 #define VM_SCREEN_HEIGHT     0x21u  /* read: framebuffer height in pixels */
 #define VM_SCREEN_COLOR      0x22u  /* write: RGB colour (low 24 bits) */
 #define VM_SCREEN_PIXEL      0x23u  /* write: x in high 16 bits, y in low 16 */
-#define VM_SCREEN_DRAW       0x24u  /* write: present the framebuffer */
+#define VM_SCREEN_DRAW       0x24u  /* write: present the dirty region */
 #define VM_SCREEN_CLEAR      0x25u  /* write: fill with the current colour */
+#define VM_SCREEN_FILL       0x26u  /* write: fill rect; packed x/y/w/h */
+#define VM_SCREEN_SRC        0x27u  /* write: RAM address of blit source data */
+#define VM_SCREEN_STRIDE     0x28u  /* write: source row stride (0 = blit width) */
+#define VM_SCREEN_BLIT       0x29u  /* write: indexed rect blit; packed x/y/w/h */
+#define VM_SCREEN_TILE       0x2Au  /* write: 8x8 1bpp tile at packed x/y */
+#define VM_SCREEN_SPRITE     0x2Bu  /* write: 8x8 2bpp sprite at packed x/y */
+#define VM_SCREEN_PALETTE    0x2Cu  /* write: palette entry; index << 24 | RGB */
+#define VM_SCREEN_PALETTE_ENTRIES 256u
+#define VM_SCREEN_TRANSPARENT 0xFFu  /* BLIT colour key */
 
 /* Device 3: Controller (optional host-provided device). */
 #define VM_CONTROLLER_KEY    0x30u  /* read: next key-down, 0 if none (consumes) */

@@ -12,6 +12,7 @@
 #include "asm.h"
 #include "host.h"
 #include "io/logging.h"
+#include "screen.h"
 #include "tools.h"
 #include "vm.h"
 #include "boot_rom.h"
@@ -53,10 +54,7 @@ typedef struct {
     SDL_Window *window;
     SDL_Renderer *renderer;
     SDL_Texture *texture;
-    const SDL_PixelFormatDetails *format;
-    Uint32 *pixels;
-    int width, height;
-    Uint32 color;
+    VmScreen screen;
     int64_t key;        /* queued key-down, consumed by VM_CONTROLLER_KEY */
     int mouse_x, mouse_y;  /* pointer position in framebuffer pixels */
     uint32_t mouse_buttons; /* VM_MOUSE_* bitmask */
@@ -65,8 +63,6 @@ typedef struct {
     int sleep_ms;
     Uint64 start_ms;
     uint64_t present_count;
-    uint64_t pixel_count;
-    uint64_t clear_count;
     uint64_t poll_count;
     uint64_t poll_ns;
     uint64_t present_ns;
@@ -75,7 +71,8 @@ typedef struct {
 /* Portable VM key codes: 1..4 = arrows, 5 = space, 6 = enter, 7 = escape,
  * 8 = backspace, 9 = delete, 32..126 = printable ASCII. Anything else reports 0.
  * Printable text comes from SDL_EVENT_TEXT_INPUT so shift/layout work; control
- * keys come from SDL_EVENT_KEY_DOWN. */
+ * keys come from SDL_EVENT_KEY_DOWN. Space is normalized to 5 on both paths so
+ * action ROMs and text ROMs see the documented control code. */
 static int64_t map_control_key(SDL_Keycode key)
 {
     switch (key) {
@@ -83,6 +80,7 @@ static int64_t map_control_key(SDL_Keycode key)
         case SDLK_DOWN:      return 2;
         case SDLK_LEFT:      return 3;
         case SDLK_RIGHT:     return 4;
+        case SDLK_SPACE:     return 5;
         case SDLK_RETURN:
         case SDLK_RETURN2:
         case SDLK_KP_ENTER:  return 6;
@@ -131,7 +129,10 @@ static void sdl_handle_event(SdlDevice *d, const SDL_Event *event)
         const char *text = event->text.text;
         if (text && text[0] != '\0' && (unsigned char)text[1] == 0) {
             unsigned char ch = (unsigned char)text[0];
-            if (ch >= 32u && ch <= 126u) d->key = (int64_t)ch;
+            /* Space is a portable control key (5), matching the WASM host;
+             * text ROMs branch on 5 to insert a literal space. */
+            if (ch == ' ') d->key = 5;
+            else if (ch >= 33u && ch <= 126u) d->key = (int64_t)ch;
         }
     } else if (event->type == SDL_EVENT_MOUSE_MOTION) {
         d->mouse_x = (int)event->motion.x;
@@ -182,12 +183,21 @@ static void sdl_wait(SdlDevice *d, int ms)
 
 static bool sdl_present(SdlDevice *d)
 {
+    int x, y, w, h;
+    if (!vm_screen_dirty(&d->screen, &x, &y, &w, &h)) return true;
+
     uint64_t t0 = mono_ns();
-    int pitch = d->width * (int)sizeof *d->pixels;
-    bool ok = SDL_UpdateTexture(d->texture, NULL, d->pixels, pitch) &&
+    int pitch = d->screen.width * 4;
+    SDL_Rect rect = { x, y, w, h };
+    const uint8_t *pixels = d->screen.rgba +
+        ((size_t)y * (size_t)d->screen.width + (size_t)x) * 4u;
+    bool ok = SDL_UpdateTexture(d->texture, &rect, pixels, pitch) &&
               SDL_RenderClear(d->renderer) &&
               SDL_RenderTexture(d->renderer, d->texture, NULL, NULL);
-    if (ok) SDL_RenderPresent(d->renderer);
+    if (ok) {
+        SDL_RenderPresent(d->renderer);
+        vm_screen_presented(&d->screen);
+    }
     d->present_ns += mono_ns() - t0;
     d->present_count++;
     return ok;
@@ -198,11 +208,14 @@ static void sdl_device_free(SdlDevice *d);
 static bool sdl_device_init(SdlDevice *d, int width, int height)
 {
     memset(d, 0, sizeof *d);
-    d->width = width;
-    d->height = height;
 
+    if (!vm_screen_init(&d->screen, width, height)) {
+        ERRO("Cannot allocate framebuffer");
+        return false;
+    }
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         ERRO("SDL_Init failed: %s", SDL_GetError());
+        vm_screen_free(&d->screen);
         return false;
     }
     d->window = SDL_CreateWindow("0xvm", width, height, 0);
@@ -221,13 +234,6 @@ static bool sdl_device_init(SdlDevice *d, int width, int height)
         ERRO("SDL_CreateTexture failed: %s", SDL_GetError());
         goto fail;
     }
-    d->format = SDL_GetPixelFormatDetails(SDL_PIXELFORMAT_RGBA32);
-    d->pixels = calloc((size_t)width * (size_t)height, sizeof *d->pixels);
-    if (!d->format || !d->pixels) {
-        ERRO("Cannot allocate framebuffer");
-        goto fail;
-    }
-    d->color = SDL_MapRGBA(d->format, NULL, 255, 255, 255, 255);
     d->start_ms = SDL_GetTicks();
     SDL_StartTextInput(d->window);
     if (!sdl_present(d)) {
@@ -247,7 +253,7 @@ static void sdl_device_free(SdlDevice *d)
     if (d->texture) SDL_DestroyTexture(d->texture);
     if (d->renderer) SDL_DestroyRenderer(d->renderer);
     if (d->window) SDL_DestroyWindow(d->window);
-    free(d->pixels);
+    vm_screen_free(&d->screen);
     SDL_Quit();
     memset(d, 0, sizeof *d);
 }
@@ -257,13 +263,10 @@ static VmStatus sdl_read(void *ctx, VmState *vm, uint8_t port, int64_t *out)
     SdlDevice *d = ctx;
     (void)vm;
 
+    if (port >= VM_SCREEN_WIDTH && port <= VM_SCREEN_PALETTE)
+        return vm_screen_read(&d->screen, port, out);
+
     switch (port) {
-        case VM_SCREEN_WIDTH:
-            *out = d->width;
-            return VM_OK;
-        case VM_SCREEN_HEIGHT:
-            *out = d->height;
-            return VM_OK;
         case VM_CONTROLLER_KEY:
             *out = d->key;
             d->key = 0;              /* key-down is consumed on read */
@@ -294,35 +297,14 @@ static VmStatus sdl_read(void *ctx, VmState *vm, uint8_t port, int64_t *out)
 static VmStatus sdl_write(void *ctx, VmState *vm, uint8_t port, int64_t value)
 {
     SdlDevice *d = ctx;
-    (void)vm;
+
+    if (port >= VM_SCREEN_WIDTH && port <= VM_SCREEN_PALETTE) {
+        if (port == VM_SCREEN_DRAW)
+            return sdl_present(d) ? VM_OK : VM_ERR_IO;
+        return vm_screen_write(&d->screen, vm->mem, port, value);
+    }
 
     switch (port) {
-        case VM_SCREEN_COLOR: {
-            uint32_t rgb = (uint32_t)(uint64_t)value;
-            d->color = SDL_MapRGBA(d->format, NULL,
-                (Uint8)((rgb >> 16) & 0xFFu),
-                (Uint8)((rgb >> 8) & 0xFFu),
-                (Uint8)(rgb & 0xFFu), 255);
-            return VM_OK;
-        }
-        case VM_SCREEN_PIXEL: {
-            uint64_t packed = (uint64_t)value;
-            uint32_t x = (uint32_t)((packed >> 16) & 0xFFFFu);
-            uint32_t y = (uint32_t)(packed & 0xFFFFu);
-            if (x >= (uint32_t)d->width || y >= (uint32_t)d->height)
-                return VM_ERR_IO;
-            d->pixels[(size_t)y * (size_t)d->width + x] = d->color;
-            d->pixel_count++;
-            return VM_OK;
-        }
-        case VM_SCREEN_DRAW:
-            return sdl_present(d) ? VM_OK : VM_ERR_IO;
-        case VM_SCREEN_CLEAR: {
-            size_t count = (size_t)d->width * (size_t)d->height;
-            for (size_t i = 0u; i < count; i++) d->pixels[i] = d->color;
-            d->clear_count++;
-            return VM_OK;
-        }
         case 0x41u: { /* host extension: schedule a wait, handled by the run loop */
             int64_t ms = value < 0 ? 0 : value;
             if (ms > 1000) ms = 1000;
@@ -337,7 +319,7 @@ static VmStatus sdl_write(void *ctx, VmState *vm, uint8_t port, int64_t value)
 
 static int sdl_device_add(VmHost *host, SdlDevice *d)
 {
-    if (host_add(host, VM_SCREEN_WIDTH, VM_SCREEN_CLEAR, d,
+    if (host_add(host, VM_SCREEN_WIDTH, VM_SCREEN_PALETTE, d,
                  sdl_read, sdl_write) != 0) return -1;
     if (host_add(host, VM_CONTROLLER_KEY, VM_CONTROLLER_MOUSE_BUTTONS, d,
                  sdl_read, sdl_write) != 0) return -1;
@@ -415,10 +397,14 @@ static int run(const char *path, int width, int height, bool debug)
     INFO("Finished with status: %s (total ticks=%" PRIu64 ", %.3fs, %.2f MIPS)",
          vm_status_str(st), vm.ticks, run_s, mips);
     INFO("SDL stats: polls=%" PRIu64 " poll_ms=%.2f presents=%" PRIu64
-         " present_ms=%.2f clears=%" PRIu64 " pixels=%" PRIu64,
+         " present_ms=%.2f clears=%" PRIu64 " pixels=%" PRIu64
+         " fills=%" PRIu64 " blits=%" PRIu64 " tiles=%" PRIu64
+         " sprites=%" PRIu64,
          sdl.poll_count, (double)sdl.poll_ns / 1e6,
          sdl.present_count, (double)sdl.present_ns / 1e6,
-         sdl.clear_count, sdl.pixel_count);
+         sdl.screen.clear_count, sdl.screen.pixel_count,
+         sdl.screen.fill_count, sdl.screen.blit_count,
+         sdl.screen.tile_count, sdl.screen.sprite_count);
 
     if (program) {
         asm_program_free(program);

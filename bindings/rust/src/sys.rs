@@ -48,6 +48,15 @@ pub const VM_SCREEN_COLOR: u8 = 0x22;
 pub const VM_SCREEN_PIXEL: u8 = 0x23;
 pub const VM_SCREEN_DRAW: u8 = 0x24;
 pub const VM_SCREEN_CLEAR: u8 = 0x25;
+pub const VM_SCREEN_FILL: u8 = 0x26;
+pub const VM_SCREEN_SRC: u8 = 0x27;
+pub const VM_SCREEN_STRIDE: u8 = 0x28;
+pub const VM_SCREEN_BLIT: u8 = 0x29;
+pub const VM_SCREEN_TILE: u8 = 0x2A;
+pub const VM_SCREEN_SPRITE: u8 = 0x2B;
+pub const VM_SCREEN_PALETTE: u8 = 0x2C;
+pub const VM_SCREEN_PALETTE_ENTRIES: usize = 256;
+pub const VM_SCREEN_TRANSPARENT: u8 = 0xFF;
 
 pub const VM_CONTROLLER_KEY: u8 = 0x30;
 pub const VM_CONTROLLER_QUIT: u8 = 0x31;
