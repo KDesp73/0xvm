@@ -117,6 +117,7 @@ pub struct Framebuffer {
     pub height: usize,
     data: Vec<u8>,
     pub presented: u64,
+    dirty: Option<(usize, usize, usize, usize)>, // x0, y0, x1, y1 (exclusive)
 }
 
 impl Framebuffer {
@@ -126,6 +127,7 @@ impl Framebuffer {
             height,
             data: vec![0; width * height * 4],
             presented: 0,
+            dirty: Some((0, 0, width, height)),
         }
     }
 
@@ -139,6 +141,31 @@ impl Framebuffer {
             out.extend_from_slice(&pixel[..3]);
         }
         out
+    }
+
+    /// Region changed since the last present, as `(x, y, w, h)`.
+    pub fn dirty_rect(&self) -> Option<(usize, usize, usize, usize)> {
+        self.dirty
+            .map(|(x0, y0, x1, y1)| (x0, y0, x1 - x0, y1 - y0))
+    }
+
+    fn mark_rect(&mut self, x: i64, y: i64, w: i64, h: i64) {
+        if w <= 0 || h <= 0 {
+            return;
+        }
+        let x0 = x.max(0) as usize;
+        let y0 = y.max(0) as usize;
+        let x1 = (x + w).min(self.width as i64).max(0) as usize;
+        let y1 = (y + h).min(self.height as i64).max(0) as usize;
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        self.dirty = Some(match self.dirty {
+            None => (x0, y0, x1, y1),
+            Some((ax0, ay0, ax1, ay1)) => {
+                (ax0.min(x0), ay0.min(y0), ax1.max(x1), ay1.max(y1))
+            }
+        });
     }
 
     pub fn get_pixel(&self, x: usize, y: usize) -> Option<[u8; 4]> {
@@ -158,6 +185,28 @@ impl Framebuffer {
         for pixel in self.data.chunks_exact_mut(4) {
             pixel.copy_from_slice(&[color[0], color[1], color[2], 255]);
         }
+        self.mark_rect(0, 0, self.width as i64, self.height as i64);
+    }
+
+    pub fn fill_rect(&mut self, x: i64, y: i64, w: i64, h: i64, color: [u8; 3]) {
+        if w <= 0 || h <= 0 {
+            return;
+        }
+        let x0 = x.max(0) as usize;
+        let y0 = y.max(0) as usize;
+        let x1 = (x + w).min(self.width as i64).max(0) as usize;
+        let y1 = (y + h).min(self.height as i64).max(0) as usize;
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        for row in y0..y1 {
+            let start = (row * self.width + x0) * 4;
+            let end = (row * self.width + x1) * 4;
+            for pixel in self.data[start..end].chunks_exact_mut(4) {
+                pixel.copy_from_slice(&[color[0], color[1], color[2], 255]);
+            }
+        }
+        self.mark_rect(x0 as i64, y0 as i64, (x1 - x0) as i64, (y1 - y0) as i64);
     }
 
     pub fn set_pixel(&mut self, x: usize, y: usize, color: [u8; 3]) {
@@ -166,10 +215,12 @@ impl Framebuffer {
         }
         let i = (y * self.width + x) * 4;
         self.data[i..i + 4].copy_from_slice(&[color[0], color[1], color[2], 255]);
+        self.mark_rect(x as i64, y as i64, 1, 1);
     }
 
     pub fn present(&mut self) {
         self.presented += 1;
+        self.dirty = None;
     }
 
     /// Write a binary PPM (P6) image using only the standard library.
@@ -180,18 +231,43 @@ impl Framebuffer {
     }
 }
 
+const DEFAULT_PALETTE: [[u8; 3]; 4] = [
+    [0x06, 0x09, 0x07], // canvas
+    [0xF2, 0xF6, 0xF0], // ink
+    [0x2A, 0x35, 0x2C], // structure
+    [0xB9, 0xE5, 0xAD], // accent
+];
+
+fn unpack_rect(value: i64) -> (i64, i64, i64, i64) {
+    let packed = value as u64;
+    (
+        ((packed >> 48) & 0xFFFF) as i64,
+        ((packed >> 32) & 0xFFFF) as i64,
+        ((packed >> 16) & 0xFFFF) as i64,
+        (packed & 0xFFFF) as i64,
+    )
+}
+
 /// Screen device backed by a host framebuffer.
 #[derive(Debug, Clone)]
 pub struct Screen {
     pub framebuffer: Framebuffer,
     color: [u8; 3],
+    palette: [[u8; 3]; VM_SCREEN_PALETTE_ENTRIES],
+    src: usize,
+    stride: usize,
 }
 
 impl Screen {
     pub fn new(width: usize, height: usize) -> Self {
+        let mut palette = [[0u8; 3]; VM_SCREEN_PALETTE_ENTRIES];
+        palette[..DEFAULT_PALETTE.len()].copy_from_slice(&DEFAULT_PALETTE);
         Self {
             framebuffer: Framebuffer::new(width, height),
             color: [0, 0, 0],
+            palette,
+            src: 0,
+            stride: 0,
         }
     }
 
@@ -211,7 +287,7 @@ impl Screen {
         }
     }
 
-    fn write_port(&mut self, port: u8, value: i64) -> Result<(), Status> {
+    fn write_port(&mut self, ram: &[u8], port: u8, value: i64) -> Result<(), Status> {
         match port {
             VM_SCREEN_COLOR => {
                 let rgb = (value as u64) & 0xFFFFFF;
@@ -232,7 +308,103 @@ impl Screen {
             }
             VM_SCREEN_CLEAR => self.framebuffer.clear(self.color),
             VM_SCREEN_DRAW => self.framebuffer.present(),
+            VM_SCREEN_FILL => {
+                let (x, y, w, h) = unpack_rect(value);
+                self.framebuffer.fill_rect(x, y, w, h, self.color);
+            }
+            VM_SCREEN_SRC => self.src = (value as u64 & 0xFFFF) as usize,
+            VM_SCREEN_STRIDE => self.stride = (value as u64 & 0xFFFF) as usize,
+            VM_SCREEN_PALETTE => {
+                let index = ((value as u64 >> 24) & 0xFF) as usize;
+                let rgb = (value as u64) & 0xFFFFFF;
+                self.palette[index] = [
+                    ((rgb >> 16) & 0xFF) as u8,
+                    ((rgb >> 8) & 0xFF) as u8,
+                    (rgb & 0xFF) as u8,
+                ];
+            }
+            VM_SCREEN_BLIT => {
+                let (x, y, w, h) = unpack_rect(value);
+                self.blit(ram, x, y, w, h)?;
+            }
+            VM_SCREEN_TILE => {
+                let packed = value as u64;
+                let x = ((packed >> 16) & 0xFFFF) as i64;
+                let y = (packed & 0xFFFF) as i64;
+                self.tile(ram, x, y)?;
+            }
+            VM_SCREEN_SPRITE => {
+                let packed = value as u64;
+                let x = ((packed >> 16) & 0xFFFF) as i64;
+                let y = (packed & 0xFFFF) as i64;
+                self.sprite(ram, x, y)?;
+            }
             _ => return Err(Status::Io),
+        }
+        Ok(())
+    }
+
+    fn blit(&mut self, ram: &[u8], x: i64, y: i64, w: i64, h: i64) -> Result<(), Status> {
+        if w <= 0 || h <= 0 {
+            return Ok(());
+        }
+        let stride = if self.stride == 0 { w as usize } else { self.stride };
+        let end = self.src + (h as usize - 1) * stride + w as usize;
+        if end > ram.len() {
+            return Err(Status::Io);
+        }
+        for row in 0..h {
+            for col in 0..w {
+                let index = ram[self.src + row as usize * stride + col as usize];
+                if index != VM_SCREEN_TRANSPARENT {
+                    self.framebuffer.set_pixel(
+                        (x + col) as usize,
+                        (y + row) as usize,
+                        self.palette[index as usize],
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn tile(&mut self, ram: &[u8], x: i64, y: i64) -> Result<(), Status> {
+        if self.src + 8 > ram.len() {
+            return Err(Status::Io);
+        }
+        let tile = &ram[self.src..self.src + 8];
+        for (row, bits) in tile.iter().enumerate() {
+            for col in 0..8 {
+                if bits & (0x80 >> col) != 0 {
+                    self.framebuffer.set_pixel(
+                        (x + col) as usize,
+                        (y + row as i64) as usize,
+                        self.color,
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn sprite(&mut self, ram: &[u8], x: i64, y: i64) -> Result<(), Status> {
+        if self.src + 16 > ram.len() {
+            return Err(Status::Io);
+        }
+        let data = &ram[self.src..self.src + 16];
+        let (plane0, plane1) = data.split_at(8);
+        for row in 0..8 {
+            for col in 0..8 {
+                let bit = 7 - col;
+                let index = ((plane0[row] >> bit) & 1) | (((plane1[row] >> bit) & 1) << 1);
+                if index != 0 {
+                    self.framebuffer.set_pixel(
+                        (x + col as i64) as usize,
+                        (y + row as i64) as usize,
+                        self.palette[index as usize],
+                    );
+                }
+            }
         }
         Ok(())
     }
@@ -488,11 +660,11 @@ impl Host {
                 vm.mem[start..start + len].copy_from_slice(&line[..len]);
                 self.gets_len = len as u16;
             }
-            VM_SCREEN_COLOR | VM_SCREEN_PIXEL | VM_SCREEN_DRAW | VM_SCREEN_CLEAR => self
+            VM_SCREEN_COLOR..=VM_SCREEN_PALETTE => self
                 .screen
                 .as_mut()
                 .ok_or(Status::Io)?
-                .write_port(port, value)?,
+                .write_port(&vm.mem, port, value)?,
             VM_HOST_YIELD => self.yielded = true,
             _ => return Err(Status::Io),
         }
@@ -771,6 +943,37 @@ mod tests {
         assert_eq!(vm.run(0), Status::Halted);
         let screen = vm.host().screen().unwrap();
         assert_eq!(screen.framebuffer.get_pixel(1, 2), Some([255, 0, 0, 255]));
+        assert_eq!(screen.framebuffer.presented, 1);
+    }
+
+    #[test]
+    fn screen_fill_blit_and_palette() {
+        let rect = |x: i64, y: i64, w: i64, h: i64| {
+            (x << 48) | (y << 32) | (w << 16) | h
+        };
+        let mut payload = deo(VM_SCREEN_PALETTE, (1 << 24) | 0x00FF00);
+        payload.extend(deo(VM_SCREEN_PALETTE, (2 << 24) | 0x0000FF));
+        payload.extend(deo(VM_SCREEN_COLOR, 0xFF0000));
+        payload.extend(deo(VM_SCREEN_FILL, rect(0, 0, 2, 1)));
+        payload.extend(deo(VM_SCREEN_SRC, 0x300));
+        payload.extend(deo(VM_SCREEN_STRIDE, 2));
+        payload.extend(deo(VM_SCREEN_BLIT, rect(2, 0, 2, 2)));
+        payload.extend(deo(VM_SCREEN_DRAW, 0));
+        payload.push(OP_HALT);
+
+        let mut vm = Vm::with_host(Host::new(8, 8));
+        vm.load_image(&payload, VM_IMAGE_START).unwrap();
+        vm.write_memory(0x300, &[1, 2, VM_SCREEN_TRANSPARENT, 1])
+            .unwrap();
+        assert_eq!(vm.run(0), Status::Halted);
+        let screen = vm.host().screen().unwrap();
+        assert_eq!(screen.framebuffer.get_pixel(0, 0), Some([255, 0, 0, 255]));
+        assert_eq!(screen.framebuffer.get_pixel(1, 0), Some([255, 0, 0, 255]));
+        assert_eq!(screen.framebuffer.get_pixel(2, 0), Some([0, 255, 0, 255]));
+        assert_eq!(screen.framebuffer.get_pixel(3, 0), Some([0, 0, 255, 255]));
+        assert_eq!(screen.framebuffer.get_pixel(2, 1), Some([0, 0, 0, 0]));
+        assert_eq!(screen.framebuffer.get_pixel(3, 1), Some([0, 255, 0, 255]));
+        assert_eq!(screen.framebuffer.dirty_rect(), None);
         assert_eq!(screen.framebuffer.presented, 1);
     }
 

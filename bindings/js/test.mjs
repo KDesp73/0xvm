@@ -11,10 +11,21 @@ const OP_DEO = 0x81;
 
 const VM_CONSOLE_PUTC = 0x10;
 const VM_CONSOLE_GETC = 0x11;
+const VM_SCREEN_BLIT = 0x29;
 const VM_SCREEN_CLEAR = 0x25;
 const VM_SCREEN_COLOR = 0x22;
 const VM_SCREEN_DRAW = 0x24;
+const VM_SCREEN_FILL = 0x26;
+const VM_SCREEN_PALETTE = 0x2c;
 const VM_SCREEN_PIXEL = 0x23;
+const VM_SCREEN_SRC = 0x27;
+const VM_SCREEN_STRIDE = 0x28;
+const VM_SCREEN_TRANSPARENT = 0xff;
+
+function packRect(x, y, w, h) {
+  return (BigInt(x) << 48n) | (BigInt(y) << 32n) |
+         (BigInt(w) << 16n) | BigInt(h);
+}
 
 function push(value) {
   const out = new Uint8Array(9);
@@ -97,6 +108,32 @@ test('screen framebuffer and RAM access', async () => {
 
   vm.writeMemory(0x100, Uint8Array.of(1, 2, 3));
   assert.deepEqual(Array.from(vm.readMemory(0x100, 3)), [1, 2, 3]);
+});
+
+test('screen fill, palette, and indexed blit', async () => {
+  const payload = concat([
+    deo(VM_SCREEN_PALETTE, (1 << 24) | 0x00ff00),
+    deo(VM_SCREEN_PALETTE, (2 << 24) | 0x0000ff),
+    deo(VM_SCREEN_COLOR, 0xff0000),
+    deo(VM_SCREEN_FILL, packRect(0, 0, 2, 1)),
+    deo(VM_SCREEN_SRC, 0x300),
+    deo(VM_SCREEN_STRIDE, 2),
+    deo(VM_SCREEN_BLIT, packRect(2, 0, 2, 2)),
+    deo(VM_SCREEN_DRAW, 0),
+    Uint8Array.of(OP_HALT)
+  ]);
+  const vm = await createVm({ width: 16, height: 16 });
+  vm.load(makeRom(payload));
+  vm.writeMemory(0x300,
+    Uint8Array.of(1, 2, VM_SCREEN_TRANSPARENT, 1));
+  assert.equal(vm.run(1000), STATUS.VM_HALTED);
+  assert.deepEqual(vm.screen.getPixel(0, 0), [255, 0, 0, 255]);
+  assert.deepEqual(vm.screen.getPixel(1, 0), [255, 0, 0, 255]);
+  assert.deepEqual(vm.screen.getPixel(2, 0), [0, 255, 0, 255]);
+  assert.deepEqual(vm.screen.getPixel(3, 0), [0, 0, 255, 255]);
+  assert.deepEqual(vm.screen.getPixel(2, 1), [0, 0, 0, 0]);
+  assert.deepEqual(vm.screen.getPixel(3, 1), [0, 255, 0, 255]);
+  assert.equal(vm.screen.presented, 1);
 });
 
 test('rejects malformed ROMs', async () => {

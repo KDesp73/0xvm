@@ -33,7 +33,7 @@ int main(int argc, char **argv)
 
     int failures = test_asm() + test_rom() + test_device() +
                    test_conformance() + test_dis() + test_vm() + test_host() +
-                   test_typography();
+                   test_screen() + test_typography();
 
     if (failures) {
         fprintf(stderr, "%d test check(s) failed\n", failures);

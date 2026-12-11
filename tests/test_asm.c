@@ -302,6 +302,54 @@ static void test_console_pseudo_ops(void)
     asm_program_free(&prog);
 }
 
+static void test_stdlib_screen(void)
+{
+    const char *src =
+        "INCLUDE \"screen.asm\"\n"
+        "    FILL_XYWH 1, 2, 3, 4\n"
+        "    PUSH 0x1234\n"
+        "    SET_SRC\n"
+        "    PUSH 16\n"
+        "    SET_STRIDE\n"
+        "    BLIT_XYWH 5, 6, 7, 8\n"
+        "    TILE_XY 9, 10\n"
+        "    SPRITE_XY 11, 12\n"
+        "    PUSH 0x010203\n"
+        "    SET_PALETTE\n"
+        "    DRAW\n"
+        "    CLEAR\n"
+        "    HALT\n";
+
+    static const struct {
+        uint8_t op;
+        int64_t arg;
+    } expected[] = {
+        {OP_PUSH, INT64_C(0x0001000200030004)}, {OP_DEO, VM_SCREEN_FILL},
+        {OP_PUSH, 0x1234}, {OP_DEO, VM_SCREEN_SRC},
+        {OP_PUSH, 16}, {OP_DEO, VM_SCREEN_STRIDE},
+        {OP_PUSH, INT64_C(0x0005000600070008)}, {OP_DEO, VM_SCREEN_BLIT},
+        {OP_PUSH, INT64_C(0x0009000A)}, {OP_DEO, VM_SCREEN_TILE},
+        {OP_PUSH, INT64_C(0x000B000C)}, {OP_DEO, VM_SCREEN_SPRITE},
+        {OP_PUSH, 0x010203}, {OP_DEO, VM_SCREEN_PALETTE},
+        {OP_PUSH, 0}, {OP_DEO, VM_SCREEN_DRAW},
+        {OP_PUSH, 0}, {OP_DEO, VM_SCREEN_CLEAR},
+        {OP_HALT, 0}
+    };
+    const size_t count = sizeof expected / sizeof expected[0];
+
+    AsmProgram prog;
+    CHECK(asm_parse_string(&prog, src) == 0);
+    CHECK(inst_count(&prog) == count);
+    if (prog.len > 0u) {
+        for (size_t i = 0u; i < count; i++) {
+            CHECK(op_at(&prog, i) == expected[i].op);
+            if (expected[i].op != OP_HALT)
+                CHECK(arg_at(&prog, i) == expected[i].arg);
+        }
+    }
+    asm_program_free(&prog);
+}
+
 static void test_stdlib_strings(void)
 {
     const char *src =
@@ -583,7 +631,10 @@ static void test_stdlib_ports(void)
         "CONSOLE_GETS_ADDR", "CONSOLE_GETS_MAX", "CONSOLE_GETS",
         "CONSOLE_GETS_LEN", "CONSOLE_GETI",
         "SCREEN_WIDTH", "SCREEN_HEIGHT", "SCREEN_COLOR", "SCREEN_PIXEL",
-        "SCREEN_DRAW", "SCREEN_CLEAR", "CONTROLLER_KEY", "CONTROLLER_QUIT",
+        "SCREEN_DRAW", "SCREEN_CLEAR", "SCREEN_FILL", "SCREEN_SRC",
+        "SCREEN_STRIDE", "SCREEN_BLIT", "SCREEN_TILE", "SCREEN_SPRITE",
+        "SCREEN_PALETTE", "SCREEN_TRANSPARENT", "CONTROLLER_KEY",
+        "CONTROLLER_QUIT",
         "CONTROLLER_MOUSE_X", "CONTROLLER_MOUSE_Y", "CONTROLLER_MOUSE_BUTTONS",
         "MOUSE_LEFT", "MOUSE_RIGHT", "MOUSE_MIDDLE", "TIMER_MS"
     };
@@ -595,14 +646,17 @@ static void test_stdlib_ports(void)
         VM_CONSOLE_GETS_ADDR, VM_CONSOLE_GETS_MAX, VM_CONSOLE_GETS,
         VM_CONSOLE_GETS_LEN, VM_CONSOLE_GETI,
         VM_SCREEN_WIDTH, VM_SCREEN_HEIGHT, VM_SCREEN_COLOR, VM_SCREEN_PIXEL,
-        VM_SCREEN_DRAW, VM_SCREEN_CLEAR, VM_CONTROLLER_KEY, VM_CONTROLLER_QUIT,
+        VM_SCREEN_DRAW, VM_SCREEN_CLEAR, VM_SCREEN_FILL, VM_SCREEN_SRC,
+        VM_SCREEN_STRIDE, VM_SCREEN_BLIT, VM_SCREEN_TILE, VM_SCREEN_SPRITE,
+        VM_SCREEN_PALETTE, VM_SCREEN_TRANSPARENT, VM_CONTROLLER_KEY,
+        VM_CONTROLLER_QUIT,
         VM_CONTROLLER_MOUSE_X, VM_CONTROLLER_MOUSE_Y,
         VM_CONTROLLER_MOUSE_BUTTONS, VM_MOUSE_LEFT, VM_MOUSE_RIGHT,
         VM_MOUSE_MIDDLE, VM_TIMER_MS
     };
     const size_t count = sizeof expected / sizeof expected[0];
 
-    char src[1024];
+    char src[1536];
     size_t used = (size_t)snprintf(src, sizeof src, "INCLUDE \"ports.asm\"\n");
     for (size_t i = 0u; i < count; i++)
         used += (size_t)snprintf(src + used, sizeof src - used, "DEO %s\n", names[i]);
@@ -1069,6 +1123,7 @@ int test_asm(void)
     test_stdlib_util();
     test_stdlib_collections();
     test_stdlib_ports();
+    test_stdlib_screen();
     test_data_directives();
     test_line_mapping();
     test_errors();

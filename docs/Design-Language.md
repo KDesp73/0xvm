@@ -84,6 +84,15 @@ background. A `.chr` tile stores two 8-byte bitplanes, producing values from
 These formats are optional data conventions. A ROM may store graphics in any
 layout that fits its program.
 
+The Screen blitter consumes the same layouts. `SCREEN_TILE` draws one 8-byte
+`.icn` tile with the current colour, and `SCREEN_SPRITE` draws one 16-byte
+`.chr` tile through palette slots `0..3` with slot `0` transparent. For larger
+images, set `SCREEN_SRC` to the data address and use `SCREEN_BLIT` with a row
+stride; each source byte is a palette index and `0xFF` is a transparent colour
+key. `SCREEN_FILL` covers solid panels without a per-pixel loop. `DRAW` presents
+the accumulated dirty rectangle, so an animation can clear and redraw only the
+regions it owns.
+
 ## 6. Typography and UI primitives
 
 ### Bitmap font

@@ -37,10 +37,10 @@ globalThis.__0xvmHost = {
       screenStats.clears = 0;
     },
     now() { fakeNow += 1; return fakeNow; },
-    color() {},
-    pixel() { screenStats.pixels++; },
-    draw() { screenStats.draws++; },
-    clear() { screenStats.clears++; }
+    presentDirty(pixels, x, y, width, height, stride) {
+      screenStats.draws++;
+      screenStats.pixels += width * height;
+    }
   },
   console: { write(text) { output.push(text); } }
 };

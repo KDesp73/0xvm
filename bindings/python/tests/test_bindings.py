@@ -20,10 +20,16 @@ from zeroxvm import (  # noqa: E402
     VM_CONSOLE_GETC,
     VM_CONSOLE_PUTC,
     VM_IMAGE_START,
+    VM_SCREEN_BLIT,
     VM_SCREEN_CLEAR,
     VM_SCREEN_COLOR,
     VM_SCREEN_DRAW,
+    VM_SCREEN_FILL,
+    VM_SCREEN_PALETTE,
     VM_SCREEN_PIXEL,
+    VM_SCREEN_SRC,
+    VM_SCREEN_STRIDE,
+    VM_SCREEN_TRANSPARENT,
     Vm,
     VmError,
     VmStatus,
@@ -119,6 +125,37 @@ class VmTests(unittest.TestCase):
             fb = screen.framebuffer
             self.assertEqual(fb.get_pixel(1, 2), (255, 0, 0, 255))
             self.assertEqual(fb.get_pixel(7, 7), (255, 0, 0, 255))
+            self.assertEqual(fb.presented, 1)
+
+    def test_screen_blitter(self) -> None:
+        rect = lambda x, y, w, h: (x << 48) | (y << 32) | (w << 16) | h
+        payload = (
+            deo(VM_SCREEN_PALETTE, (1 << 24) | 0x00FF00)
+            + deo(VM_SCREEN_PALETTE, (2 << 24) | 0x0000FF)
+            + deo(VM_SCREEN_COLOR, 0xFF0000)
+            + deo(VM_SCREEN_FILL, rect(0, 0, 2, 1))
+            + deo(VM_SCREEN_SRC, 0x300)
+            + deo(VM_SCREEN_STRIDE, 2)
+            + deo(VM_SCREEN_BLIT, rect(2, 0, 2, 2))
+            + deo(VM_SCREEN_DRAW, 0)
+            + bytes((OP_HALT,))
+        )
+        with Vm(width=8, height=8) as vm:
+            vm.load_image(payload)
+            vm.write_memory(
+                0x300,
+                bytes((1, 2, VM_SCREEN_TRANSPARENT, 1)),
+            )
+            self.assertEqual(vm.run(), VmStatus.VM_HALTED)
+            screen = vm.host.screen
+            assert screen is not None
+            fb = screen.framebuffer
+            self.assertEqual(fb.get_pixel(0, 0), (255, 0, 0, 255))
+            self.assertEqual(fb.get_pixel(1, 0), (255, 0, 0, 255))
+            self.assertEqual(fb.get_pixel(2, 0), (0, 255, 0, 255))
+            self.assertEqual(fb.get_pixel(3, 0), (0, 0, 255, 255))
+            self.assertEqual(fb.get_pixel(2, 1), (0, 0, 0, 0))
+            self.assertEqual(fb.get_pixel(3, 1), (0, 255, 0, 255))
             self.assertEqual(fb.presented, 1)
 
     def test_memory_helpers(self) -> None:
