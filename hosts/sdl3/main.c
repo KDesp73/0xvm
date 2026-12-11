@@ -71,7 +71,8 @@ typedef struct {
 /* Portable VM key codes: 1..4 = arrows, 5 = space, 6 = enter, 7 = escape,
  * 8 = backspace, 9 = delete, 32..126 = printable ASCII. Anything else reports 0.
  * Printable text comes from SDL_EVENT_TEXT_INPUT so shift/layout work; control
- * keys come from SDL_EVENT_KEY_DOWN. */
+ * keys come from SDL_EVENT_KEY_DOWN. Space is normalized to 5 on both paths so
+ * action ROMs and text ROMs see the documented control code. */
 static int64_t map_control_key(SDL_Keycode key)
 {
     switch (key) {
@@ -79,6 +80,7 @@ static int64_t map_control_key(SDL_Keycode key)
         case SDLK_DOWN:      return 2;
         case SDLK_LEFT:      return 3;
         case SDLK_RIGHT:     return 4;
+        case SDLK_SPACE:     return 5;
         case SDLK_RETURN:
         case SDLK_RETURN2:
         case SDLK_KP_ENTER:  return 6;
@@ -127,7 +129,10 @@ static void sdl_handle_event(SdlDevice *d, const SDL_Event *event)
         const char *text = event->text.text;
         if (text && text[0] != '\0' && (unsigned char)text[1] == 0) {
             unsigned char ch = (unsigned char)text[0];
-            if (ch >= 32u && ch <= 126u) d->key = (int64_t)ch;
+            /* Space is a portable control key (5), matching the WASM host;
+             * text ROMs branch on 5 to insert a literal space. */
+            if (ch == ' ') d->key = 5;
+            else if (ch >= 33u && ch <= 126u) d->key = (int64_t)ch;
         }
     } else if (event->type == SDL_EVENT_MOUSE_MOTION) {
         d->mouse_x = (int)event->motion.x;
