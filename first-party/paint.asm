@@ -22,6 +22,12 @@ EQU G_PAINT  12    ; 1 while the brush is down
 EQU G_W      16    ; framebuffer width
 EQU G_H      20    ; framebuffer height
 EQU G_LAST   24    ; timestamp of the last drawn frame
+EQU G_TEXT   28    ; scratch pointer for header text drawing
+EQU G_LEN    32    ; scratch length for header text drawing
+EQU G_CX     36    ; unused by paint (required by typography/layout.asm)
+EQU G_CY     40
+EQU G_COLS   44
+EQU G_ROWS   48
 
 ; Controller key codes (see docs/Machine-Contract.md).
 EQU KEY_UP    1
@@ -41,6 +47,21 @@ EQU INDEX_BG      7
 EQU FRAME_MS      33  ; roughly 30 updates per second
 EQU BLINK_MS      250
 
+; Shared bitmap font geometry (same values as first-party/boot.asm).
+EQU SCALE       1
+EQU GLYPH_W     5
+EQU CELL_W      8
+EQU CELL_H      8
+EQU PIXEL_W     CELL_W*SCALE
+EQU PIXEL_H     CELL_H*SCALE
+EQU TILE        8
+EQU FONT_FIRST  32
+EQU FONT_LAST   126
+EQU NEWLINE     10
+EQU C_CANVAS    0x060907
+EQU C_INK       0xF2F6F0
+EQU C_STRUCT    0x2A352C
+
 palette:
     DQ 0xFF0000         ; 0 red
     DQ 0x00FF00         ; 1 green
@@ -52,11 +73,108 @@ palette:
     DQ 0x101010         ; 7 background
 
 banner:
-    STR "paint | arrows move | space brush | enter colour | c clear | esc quit"
+    STR "0xvm // paint | arrows move | space brush | enter colour | c clear | esc quit"
     DB 0
+
+header_title:
+    STR "0XVM // PAINT"
+    DB 0
+
+INCLUDE "typography/font.asm"
+
+    JMP start
+
+INCLUDE "typography/macros.asm"
+INCLUDE "typography/glyphs.asm"
+INCLUDE "typography/lines.asm"
+INCLUDE "typography/layout.asm"
+
+; [..., x, y, w, h, colour] -> [..., 0]
+fill_rect:
+    ENTER 8                 ; 0=x 1=y 2=w 3=h 4=colour 5=row
+    PUSH 12
+    PICK
+    LOCAL_SET 0
+    PUSH 11
+    PICK
+    LOCAL_SET 1
+    PUSH 10
+    PICK
+    LOCAL_SET 2
+    PUSH 9
+    PICK
+    LOCAL_SET 3
+    PUSH 8
+    PICK
+    LOCAL_SET 4
+    PUSH 0
+    LOCAL_SET 5
+fr_loop:
+    LOCAL_GET 5
+    LOCAL_GET 3
+    CMP_GE
+    JMP_Z fr_body
+    JMP fr_done
+fr_body:
+    LOCAL_GET 0
+    LOCAL_GET 1
+    LOCAL_GET 5
+    ADD
+    LOCAL_GET 2
+    LOCAL_GET 4
+    CALL hline
+    POP
+    POP
+    POP
+    POP
+    POP
+    LOCAL_GET 5
+    INC
+    LOCAL_SET 5
+    JMP fr_loop
+fr_done:
+    PUSH 0
+    RET
+
+; [...] -> [..., 0]
+draw_header:
+    PUSH 0
+    PUSH 0
+    PUSH G_W
+    LOAD32
+    PUSH TILE
+    PUSH C_INK
+    CALL fill_rect
+    POP
+    POP
+    POP
+    POP
+    POP
+    POP
+
+    PUSH header_title
+    DUP
+    STRLENZ
+    PUSH 8
+    PUSH 0
+    PUSH 64
+    PUSH 1
+    PUSH C_CANVAS
+    CALL draw_text
+    POP
+    POP
+    POP
+    POP
+    POP
+    POP
+    POP
+    POP
+    PUSH 0
+    RET
 
 ; ------------------------------------------------------------------ startup
 
+start:
 ; NUL-terminated strings are printed with LOAD8 + PRINT_CHAR; no length needed.
     PUSH banner
 print_banner:
@@ -113,6 +231,8 @@ banner_done:
     LOAD64
     SET_COLOR
     CLEAR
+    CALL draw_header
+    POP
 
 ; ---------------------------------------------------------------- main loop
 
@@ -277,6 +397,9 @@ not_clear:
 key_done:
     POP
 
+    CALL draw_header
+    POP
+
     ; Brush up shows a white cursor; brush down leaves the palette colour.
     PUSH G_COLOR
     LOAD32
@@ -288,7 +411,7 @@ key_done:
     SET_COLOR
 
     ; Palette swatch: Enter is visible here even while the brush is up.
-    PLOT_XY 1, 0
+    PLOT_XY 1, 8
 
     PUSH G_PAINT
     LOAD32
@@ -338,7 +461,7 @@ blink:
     ADD
     LOAD64
     SET_COLOR
-    PLOT_XY 0, 0
+    PLOT_XY 0, 8
     DRAW
     JMP main_loop
 blink_off:
@@ -349,7 +472,7 @@ blink_off:
     ADD
     LOAD64
     SET_COLOR
-    PLOT_XY 0, 0
+    PLOT_XY 0, 8
     DRAW
     JMP main_loop
 

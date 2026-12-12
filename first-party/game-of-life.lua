@@ -68,7 +68,7 @@ const FONT_LAST = 126
 const SRC_TITLE = 0
 const SRC_STATUS = 1
 const SRC_HINT = 2
-const TITLE_LEN = 4
+const TITLE_LEN = 12
 const STATUS_LEN = 12
 const HINT_LEN = 44
 
@@ -78,7 +78,7 @@ const state = words {
     0, 0, 0, 0, 0, 0, 0, 0, 0
 }
 
-const title = bytes { 76, 73, 70, 69 } -- LIFE
+const title = bytes { 48, 88, 86, 77, 32, 47, 47, 32, 76, 73, 70, 69 } -- 0XVM // LIFE
 const status = bytes { 71, 69, 78, 32, 48, 48, 48, 48, 32, 79, 70, 70 } -- GEN 0000 OFF
 const hint = bytes { 67, 76, 73, 67, 75, 32, 84, 79, 71, 71, 76, 69, 32, 32, 83, 80, 65, 67, 69, 32, 83, 84, 69, 80, 32, 32, 69, 78, 84, 69, 82, 32, 82, 85, 78, 32, 32, 67, 32, 67, 76, 69, 65, 82 } -- CLICK TOGGLE  SPACE STEP  ENTER RUN  C CLEAR
 
