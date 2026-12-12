@@ -28,13 +28,18 @@ const BOARD_Y = 24
 const BOARD_GAP = 24         -- footer space below the board
 const GLYPH_ADVANCE = 6
 
-const KEY_UP = 1
-const KEY_DOWN = 2
-const KEY_SPACE = 5
-const KEY_ENTER = 6
-const KEY_ESC = 7
-const KEY_C_LOWER = 99
-const KEY_C_UPPER = 67
+enum {
+    KEY_UP = 1,
+    KEY_DOWN = 2,
+    KEY_LEFT = 3,
+    KEY_RIGHT = 4,
+    KEY_SPACE = 5,
+    KEY_ENTER = 6,
+    KEY_ESC = 7,
+}
+
+const KEY_C_LOWER = 'c'
+const KEY_C_UPPER = 'C'
 
 const C_CANVAS = 0x060907
 const C_INK = 0xF2F6F0
@@ -42,35 +47,32 @@ const C_STRUCT = 0x2A352C
 const C_ACCENT = 0xB9E5AD
 
 -- Indices into `state`.
-const S_W = 0
-const S_H = 1
-const S_COLS = 2
-const S_ROWS = 3
-const S_OX = 4
-const S_OY = 5
-const S_BUF = 6
-const S_AUTO = 7
-const S_GEN = 8
-const S_DELAY = 9
-const S_LAST_STEP = 10
-const S_FRAMES = 11
-const S_QUIT = 12
-const S_MX = 13
-const S_MY = 14
-const S_MB = 15
-const S_HOVER = 16
-const S_SEL_X = 17
-const S_SEL_Y = 18
+enum {
+    S_W,
+    S_H,
+    S_COLS,
+    S_ROWS,
+    S_OX,
+    S_OY,
+    S_BUF,
+    S_AUTO,
+    S_GEN,
+    S_DELAY,
+    S_LAST_STEP,
+    S_FRAMES,
+    S_QUIT,
+    S_MX,
+    S_MY,
+    S_MB,
+    S_HOVER,
+    S_SEL_X,
+    S_SEL_Y,
+}
 
 const FONT_FIRST = 32
 const FONT_LAST = 126
 
-const SRC_TITLE = 0
-const SRC_STATUS = 1
-const SRC_HINT = 2
-const TITLE_LEN = 12
-const STATUS_LEN = 12
-const HINT_LEN = 44
+enum { SRC_TITLE, SRC_STATUS, SRC_HINT }
 
 -- -------------------------------------------------------------- global data
 const state = words {
@@ -79,8 +81,12 @@ const state = words {
 }
 
 const title = "0XVM // LIFE"
-const status = bytes { 71, 69, 78, 32, 48, 48, 48, 48, 32, 79, 70, 70 } -- GEN 0000 OFF
-const hint = bytes { 67, 76, 73, 67, 75, 32, 84, 79, 71, 71, 76, 69, 32, 32, 83, 80, 65, 67, 69, 32, 83, 84, 69, 80, 32, 32, 69, 78, 84, 69, 82, 32, 82, 85, 78, 32, 32, 67, 32, 67, 76, 69, 65, 82 } -- CLICK TOGGLE  SPACE STEP  ENTER RUN  C CLEAR
+const status = bytes "GEN 0000 OFF" -- mutable (digits/run label updated)
+const hint = "CLICK TOGGLE  SPACE STEP  ENTER RUN  C CLEAR"
+
+const TITLE_LEN = #title
+const STATUS_LEN = #status
+const HINT_LEN = #hint
 
 const glyphs = quads {
     0, -- space
@@ -333,7 +339,7 @@ local function count_neighbors(buf_id, x, y)
                 elseif ny >= state[S_ROWS] then
                     ny = 0
                 end
-                total = total + read_cell(buf_id, nx, ny)
+                total += read_cell(buf_id, nx, ny)
             end
         end
     end
@@ -355,7 +361,7 @@ local function step_life()
         end
     end
     state[S_BUF] = dst
-    state[S_GEN] = state[S_GEN] + 1
+    state[S_GEN] += 1
 end
 
 -- ------------------------------------------------------------------- drawing
@@ -423,20 +429,20 @@ local function status_digits(value)
     value = value % 10000
     for d = 3, 0, -1 do
         local digit = value % 10
-        status[4 + d] = 48 + digit
+        status[4 + d] = '0' + digit
         value = value / 10
     end
 end
 
 local function status_run(auto)
     if auto == 1 then
-        status[9] = 82
-        status[10] = 85
-        status[11] = 78
+        status[9] = 'R'
+        status[10] = 'U'
+        status[11] = 'N'
     else
-        status[9] = 79
-        status[10] = 70
-        status[11] = 70
+        status[9] = 'O'
+        status[10] = 'F'
+        status[11] = 'F'
     end
 end
 
@@ -653,7 +659,7 @@ if ENABLE == 1 then
             break
         end
 
-        state[S_FRAMES] = state[S_FRAMES] + 1
+        state[S_FRAMES] += 1
         if MAX_FRAMES ~= 0 and state[S_FRAMES] >= MAX_FRAMES then
             break
         end

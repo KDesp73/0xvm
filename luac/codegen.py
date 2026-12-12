@@ -253,6 +253,11 @@ class Codegen:
     def scan_expr(self, expr) -> None:
         """Register stdlib includes needed by intrinsics in an expression."""
         if isinstance(expr, nodes.Call):
+            if expr.name in ('len', 'countof'):
+                # compile-time only; validate when possible
+                if len(expr.args) == 1:
+                    self.scan_expr(expr.args[0])
+                return
             include = INTRINSIC_INCLUDE.get(expr.name)
             if include:
                 self.includes.add(include)
@@ -262,6 +267,8 @@ class Codegen:
                 self.scan_expr(arg)
         elif isinstance(expr, nodes.Unary):
             self.scan_expr(expr.operand)
+        elif isinstance(expr, nodes.Len):
+            self.scan_expr(expr.expr)
         elif isinstance(expr, nodes.Binary):
             self.scan_expr(expr.left)
             self.scan_expr(expr.right)
@@ -274,7 +281,11 @@ class Codegen:
 
     def scan_statements(self, statements: list) -> None:
         for statement in statements:
-            if isinstance(statement, (nodes.Local, nodes.Assign, nodes.Return,
+            if isinstance(statement, nodes.ConstGroup):
+                for decl in statement.decls:
+                    if decl.expr is not None:
+                        self.scan_expr(decl.expr)
+            elif isinstance(statement, (nodes.Local, nodes.Assign, nodes.Return,
                                      nodes.Const)):
                 if statement.expr is not None:
                     self.scan_expr(statement.expr)
@@ -501,6 +512,31 @@ class Codegen:
             return expr.name == 'slice'
         return False
 
+    def static_length(self, expr) -> int | None:
+        """Static element/byte count for strings, data, and known arrays."""
+        if isinstance(expr, nodes.Str):
+            return len(expr.value)
+        if isinstance(expr, nodes.Var):
+            if expr.name in self.string_consts:
+                return self.string_consts[expr.name]
+            if expr.name in self.static_data:
+                _, _, count = self.static_data[expr.name]
+                return count
+            ln = self.scope.string_length(expr.name)
+            if ln is not None:
+                return ln
+            arr = self.scope.arrays.get(expr.name)
+            if arr is not None:
+                _, _, count, _ = arr
+                return count
+            return None
+        if isinstance(expr, nodes.Data):
+            return len(expr.values)
+        if isinstance(expr, nodes.Call) and expr.name == 'slice':
+            # fall back to string length logic
+            return self.static_string_length(expr)
+        return self.static_string_length(expr)
+
     def static_string_length(self, expr) -> int | None:
         if isinstance(expr, nodes.Str):
             return len(expr.value)
@@ -676,6 +712,13 @@ class Codegen:
             return expr.value
         if isinstance(expr, nodes.Var) and expr.name in self.constants:
             return self.constants[expr.name]
+        if isinstance(expr, nodes.Len):
+            length = self.static_length(expr.expr)
+            return length
+        if isinstance(expr, nodes.Call) and expr.name in ('len', 'countof'):
+            if len(expr.args) != 1:
+                return None
+            return self.static_length(expr.args[0])
         if isinstance(expr, nodes.Unary):
             operand = self.const_value(expr.operand)
             if operand is None:
@@ -741,31 +784,38 @@ class Codegen:
 
     def prepare_declarations(self, statements: list) -> None:
         for statement in statements:
-            name = statement.name
-            if (name in self.constants or name in self.static_data or
-                    name in self.functions):
-                raise CompileError(f'duplicate constant {name!r}')
-            context = f'const {name!r}'
-            if isinstance(statement.expr, nodes.Data):
-                if not statement.expr.values:
-                    raise CompileError(f'{context} needs at least one data value')
-                values = [
-                    self.require_const(value, context)
-                    for value in statement.expr.values
-                ]
-                label = f'__lua_data_{len(self.data_items)}'
-                self.data_items.append((label, statement.expr.directive, values))
-                self.static_data[name] = (
-                    label, statement.expr.directive, len(values),
-                )
-            elif isinstance(statement.expr, nodes.Str):
-                values = [ord(ch) for ch in statement.expr.value]
-                label = f'__lua_data_{len(self.data_items)}'
-                self.data_items.append((label, 'DB', values))
-                self.static_data[name] = (label, 'DB', len(values))
-                self.string_consts[name] = len(values)
-            else:
-                self.constants[name] = self.require_const(statement.expr, context)
+            if isinstance(statement, nodes.ConstGroup):
+                for decl in statement.decls:
+                    self._prepare_one_const(decl)
+                continue
+            self._prepare_one_const(statement)
+
+    def _prepare_one_const(self, statement) -> None:
+        name = statement.name
+        if (name in self.constants or name in self.static_data or
+                name in self.functions):
+            raise CompileError(f'duplicate constant {name!r}')
+        context = f'const {name!r}'
+        if isinstance(statement.expr, nodes.Data):
+            if not statement.expr.values:
+                raise CompileError(f'{context} needs at least one data value')
+            values = [
+                self.require_const(value, context)
+                for value in statement.expr.values
+            ]
+            label = f'__lua_data_{len(self.data_items)}'
+            self.data_items.append((label, statement.expr.directive, values))
+            self.static_data[name] = (
+                label, statement.expr.directive, len(values),
+            )
+        elif isinstance(statement.expr, nodes.Str):
+            values = [ord(ch) for ch in statement.expr.value]
+            label = f'__lua_data_{len(self.data_items)}'
+            self.data_items.append((label, 'DB', values))
+            self.static_data[name] = (label, 'DB', len(values))
+            self.string_consts[name] = len(values)
+        else:
+            self.constants[name] = self.require_const(statement.expr, context)
 
     def ensure_mutable(self, name: str) -> None:
         if name in self.constants or name in self.static_data:
@@ -784,6 +834,13 @@ class Codegen:
             self.emit_instr(f'DW {word & 0xFFFF}')
         else:
             self.emit_instr(f'DQ {wrap64(value)}')
+
+    def emit_data_expr(self, data: nodes.Data) -> tuple[str, int, int, int]:
+        values = [self.require_const(value, f'{data.directive.lower()} data') for value in data.values]
+        label = f'__lua_data_{len(self.data_items)}'
+        self.data_items.append((label, data.directive, values))
+        self.emit_instr(f'PUSH {label}')
+        return data.directive, DATA_WIDTHS[data.directive], len(values), 0
 
     def emit_array_alloc(
         self, call: nodes.Call
@@ -997,6 +1054,12 @@ class Codegen:
             else:
                 _, width = self.emit_index_address(expr)
                 self.emit_instr(LOAD_OPS[width])
+        elif isinstance(expr, nodes.Len):
+            length = self.static_length(expr.expr)
+            if length is None:
+                raise CompileError('length is only supported for string/data literals, const string/data, or static arrays')
+            self.emit_instr(f'PUSH {length}')
+            return
         elif isinstance(expr, nodes.Unary):
             if expr.op == '-':
                 self.emit_instr('PUSH 0')
@@ -1093,7 +1156,9 @@ class Codegen:
                 self.emit_string_assign(statement.name, statement.expr)
                 return
             array = None
-            if (isinstance(statement.expr, nodes.Call) and
+            if isinstance(statement.expr, nodes.Data):
+                array = self.emit_data_expr(statement.expr)
+            elif (isinstance(statement.expr, nodes.Call) and
                     statement.expr.name in ARRAY_CONSTRUCTORS):
                 array = self.emit_array_alloc(statement.expr)
             elif (isinstance(statement.expr, nodes.Call) and
@@ -1113,9 +1178,12 @@ class Codegen:
                     raise CompileError('cannot assign an integer to a string')
                 self.emit_string_assign(statement.name, statement.expr)
                 return
-            self.emit_num(statement.expr)
+            if isinstance(statement.expr, nodes.Data):
+                array = self.emit_data_expr(statement.expr)
+            else:
+                self.emit_num(statement.expr)
+                array = self.pointer_descriptor(statement.expr)
             self.emit_instr(f'LOCAL_SET {self.scope.index(statement.name)}')
-            array = self.pointer_descriptor(statement.expr)
             if array is None:
                 self.scope.arrays.pop(statement.name, None)
             else:
@@ -1310,7 +1378,7 @@ class Codegen:
         self.scan_statements(self.program)
         self.prepare_declarations([
             statement for statement in self.program
-            if isinstance(statement, nodes.Const)
+            if isinstance(statement, (nodes.Const, nodes.ConstGroup))
         ])
 
         self.emit(f'; Generated by luac from {self.source_name}')
@@ -1325,10 +1393,11 @@ class Codegen:
                 self.emit(f'EQU {name} {value}')
         self.emit()
 
-        top_statements = [
-            statement for statement in self.program
-            if not isinstance(statement, (nodes.Function, nodes.Const))
-        ]
+        top_statements = []
+        for statement in self.program:
+            if isinstance(statement, (nodes.Function, nodes.Const, nodes.ConstGroup)):
+                continue
+            top_statements.append(statement)
         main_scope = Scope()
         self.collect(top_statements, main_scope)
         self.scope = main_scope

@@ -35,6 +35,11 @@ class Const(Node):
 
 
 @dataclass
+class ConstGroup(Node):
+    decls: list
+
+
+@dataclass
 class Import(Node):
     path: str
 
@@ -48,6 +53,11 @@ class Var(Node):
 class Unary(Node):
     op: str
     operand: object
+
+
+@dataclass
+class Len(Node):
+    expr: object
 
 
 @dataclass

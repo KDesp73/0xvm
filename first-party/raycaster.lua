@@ -31,13 +31,15 @@ const MAP_H = 16
 const MAX_STEPS = 64
 const CAMERA_SCALE = 256
 
-const KEY_UP = 1
-const KEY_DOWN = 2
-const KEY_LEFT = 3
-const KEY_RIGHT = 4
-const KEY_SPACE = 5
-const KEY_ENTER = 6
-const KEY_ESC = 7
+enum {
+    KEY_UP = 1,
+    KEY_DOWN,
+    KEY_LEFT,
+    KEY_RIGHT,
+    KEY_SPACE,
+    KEY_ENTER,
+    KEY_ESC,
+}
 
 -- Deep Ink house palette: canvas, ink, structure, accent.
 const C_CANVAS = 0x060907
@@ -69,28 +71,25 @@ const MINI_SCALE = 3
 const MINI_PAD = 4
 const MINI_MARGIN = 6
 
-const SRC_TITLE = 0
-const SRC_STATUS = 1
-const SRC_HINT = 2
-const TITLE_LEN = 17
-const STATUS_LEN = 5
-const HINT_LEN = 49
+enum { SRC_TITLE, SRC_STATUS, SRC_HINT }
 
 -- Indices into `state`.  The first nine slots are part of the browser smoke
 -- contract: X, Y, and ANGLE stay at word indices 2, 3, and 4.
-const S_W = 0
-const S_H = 1
-const S_X = 2
-const S_Y = 3
-const S_ANGLE = 4
-const S_SIDE = 5
-const S_FRAMES = 6
-const S_LAST = 7
-const S_QUIT = 8
-const S_VX0 = 9
-const S_VY0 = 10
-const S_VX1 = 11
-const S_VY1 = 12
+enum {
+    S_W,
+    S_H,
+    S_X,
+    S_Y,
+    S_ANGLE,
+    S_SIDE,
+    S_FRAMES,
+    S_LAST,
+    S_QUIT,
+    S_VX0,
+    S_VY0,
+    S_VX1,
+    S_VY1,
+}
 
 -- -------------------------------------------------------------- global data
 const state = words {
@@ -100,6 +99,10 @@ const state = words {
 const title = "0XVM // RAYCASTER"
 const status = "16X16"
 const hint = "ARROWS TURN  UP/DOWN WALK  SPACE STRAFE  ESC QUIT"
+
+const TITLE_LEN = #title
+const STATUS_LEN = #status
+const HINT_LEN = #hint
 
 const glyphs = quads {
     0, -- space
@@ -423,18 +426,18 @@ local function cast_ray(x, w)
     local side, steps = 0, 0
     repeat
         if side_x < side_y then
-            side_x = side_x + delta_x
-            map_x = map_x + step_x
+            side_x += delta_x
+            map_x += step_x
             side = 0
         else
-            side_y = side_y + delta_y
-            map_y = map_y + step_y
+            side_y += delta_y
+            map_y += step_y
             side = 1
         end
         if cell_at(map_x, map_y) ~= 0 then
             break
         end
-        steps = steps + 1
+        steps += 1
     until steps >= MAX_STEPS
 
     local dist = side_x - delta_x
@@ -636,7 +639,7 @@ if ENABLE == 1 then
             break
         end
 
-        state[S_FRAMES] = state[S_FRAMES] + 1
+        state[S_FRAMES] += 1
         if MAX_FRAMES ~= 0 and state[S_FRAMES] >= MAX_FRAMES then
             break
         end

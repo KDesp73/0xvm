@@ -122,6 +122,11 @@ class Parser:
             target = nodes.Index(target, index)
         return target
 
+    COMPOUND_OPS = {
+        '+=': '+', '-=': '-', '*=': '*', '/=': '/', '%=': '%',
+        '&=': '&', '|=': '|', '^=': '~', '<<=': '<<', '>>=': '>>',
+    }
+
     def parse_statement(self):
         if self.accept('KEYWORD', 'import'):
             token = self.expect('STRING')
@@ -149,6 +154,38 @@ class Parser:
             name = self.expect('IDENT').text
             self.expect('OP', '=')
             return self.located(nodes.Const(name, self.parse_expr()), token)
+
+        if self.accept('KEYWORD', 'enum'):
+            token = self.tokens[self.pos - 1]
+            # enum { A, B = 3, C }  or enum NAME { ... } (NAME ignored as sugar)
+            if self.at('IDENT') and self.tokens[self.pos + 1].kind == 'OP' and self.tokens[self.pos + 1].text == '{':
+                self.advance()  # optional name
+            self.expect('OP', '{')
+            out = []
+            next_value = 0
+            first = True
+            while not self.accept('OP', '}'):
+                if not first:
+                    self.expect('OP', ',')
+                    if self.accept('OP', '}'):
+                        break
+                first = False
+                item_token = self.expect('IDENT')
+                if self.accept('OP', '='):
+                    value_expr = self.parse_expr()
+                else:
+                    value_expr = nodes.Int(next_value)
+                # track next numeric value if literal
+                if isinstance(value_expr, nodes.Int):
+                    next_value = value_expr.value + 1
+                else:
+                    # best-effort: leave next_value unchanged (user should set explicitly)
+                    next_value = next_value + 1
+                out.append(self.located(nodes.Const(item_token.text, value_expr), item_token))
+            # return a synthetic block-like marker via a list? parse_program expects one node.
+            # Instead wrap in a ConstGroup node? Simpler: store as first and stash rest.
+            # We'll add a ConstGroup node.
+            return self.located(nodes.ConstGroup(out), token)
 
         if self.at('KEYWORD', 'print'):
             token = self.advance()
@@ -224,6 +261,25 @@ class Parser:
             while self.accept('OP', ','):
                 target_name = self.expect('IDENT').text
                 targets.append(self.parse_assign_target(target_name))
+
+            # Compound assignment: x += expr  (single target only)
+            op_token = self.peek()
+            if (op_token.kind == 'OP' and op_token.text in self.COMPOUND_OPS and
+                    len(targets) == 1):
+                op = self.COMPOUND_OPS[self.advance().text]
+                rhs = self.parse_expr()
+                target = targets[0]
+                if isinstance(target, nodes.Index):
+                    # desugar a[i] += v  -> a[i] = a[i] + v
+                    left = nodes.Index(target.base, target.index)
+                    return self.located(
+                        nodes.AssignIndex(target, nodes.Binary(op, left, rhs)), token
+                    )
+                left = nodes.Var(target.name)
+                return self.located(
+                    nodes.Assign(target.name, nodes.Binary(op, left, rhs)), token
+                )
+
             self.expect('OP', '=')
             exprs = [self.parse_expr()]
             while self.accept('OP', ','):
@@ -314,7 +370,11 @@ class Parser:
 
     def parse_primary(self):
         token = self.peek()
-        if self.accept('INT'):
+        if self.accept('OP', '#'):
+            # length/count: #name or #expr
+            inner = self.parse_unary()
+            node = nodes.Len(inner)
+        elif self.accept('INT'):
             node = nodes.Int(token.value)
         elif self.accept('STRING'):
             node = nodes.Str(token.value)
@@ -325,14 +385,19 @@ class Parser:
         elif self.accept('IDENT'):
             if self.accept('OP', '('):
                 node = nodes.Call(token.text, self.parse_args())
-            elif token.text in DATA_DIRECTIVES and self.accept('OP', '{'):
-                values = []
-                if not self.at('OP', '}'):
-                    values.append(self.parse_expr())
-                    while self.accept('OP', ','):
+            elif token.text in DATA_DIRECTIVES and (self.at('OP', '{') or self.at('STRING')):
+                if self.accept('OP', '{'):
+                    values = []
+                    if not self.at('OP', '}'):
                         values.append(self.parse_expr())
-                self.expect('OP', '}')
-                node = nodes.Data(DATA_DIRECTIVES[token.text], values)
+                        while self.accept('OP', ','):
+                            values.append(self.parse_expr())
+                    self.expect('OP', '}')
+                    node = nodes.Data(DATA_DIRECTIVES[token.text], values)
+                else:
+                    sval = self.expect('STRING').value
+                    values = [nodes.Int(ord(ch)) for ch in sval]
+                    node = nodes.Data(DATA_DIRECTIVES[token.text], values)
             else:
                 node = nodes.Var(token.text)
         elif self.accept('OP', '('):

@@ -19,11 +19,14 @@ class Token:
 KEYWORDS = {
     'local', 'print', 'if', 'then', 'elseif', 'else', 'end', 'while', 'do',
     'for', 'function', 'return', 'break', 'continue', 'const', 'import',
-    'and', 'or', 'not', 'repeat', 'until', 'true', 'false',
+    'and', 'or', 'not', 'repeat', 'until', 'true', 'false', 'enum',
 }
 
-TWO_CHAR_OPS = {'==', '~=', '<=', '>=', '<<', '>>'}
-ONE_CHAR_OPS = set('=+-*/%(),<>[]&|~{}')
+TWO_CHAR_OPS = {
+    '==', '~=', '<=', '>=', '<<', '>>',
+    '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=',
+}
+ONE_CHAR_OPS = set('=+-*/%(),<>[]&|~{}#^')
 
 
 def _unescape(text: str, line: int) -> str:
@@ -115,10 +118,22 @@ def tokenize(source: str) -> list[Token]:
             if i >= n:
                 raise CompileError(f'line {start_line}: unterminated string')
             i += 1
-            tokens.append(Token('STRING', 'string', start_line,
-                                _unescape(''.join(buf), start_line)))
+            value = _unescape(''.join(buf), start_line)
+            if quote == "'":
+                if len(value) != 1:
+                    raise CompileError(
+                        f'line {start_line}: character literal must contain exactly one character'
+                    )
+                tokens.append(Token('INT', repr(value), start_line, ord(value)))
+            else:
+                tokens.append(Token('STRING', 'string', start_line, value))
             continue
 
+        triple = source[i:i + 3]
+        if triple in ('<<=', '>>='):
+            tokens.append(Token('OP', triple, line))
+            i += 3
+            continue
         pair = source[i:i + 2]
         if pair in TWO_CHAR_OPS:
             tokens.append(Token('OP', pair, line))
