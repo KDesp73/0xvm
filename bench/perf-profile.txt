@@ -1,3 +1,5 @@
+[INFO] Loaded ROM build/conformance-v2.rom (1951 bytes)
+[INFO] Finished with status: VM_HALTED (total ticks=388, 0.000s, 4.75 MIPS)
 
 [profile] total ticks=388
 [profile] PUSH                 136   35.05%

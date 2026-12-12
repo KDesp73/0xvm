@@ -10,7 +10,8 @@ EQU SCALE        1
 EQU GLYPH_W      5
 EQU CELL_W       8
 EQU CELL_H       8
-EQU PIXEL_W      CELL_W*SCALE
+EQU GLYPH_ADVANCE 6          ; 5px glyph ink plus 1px gutter
+EQU PIXEL_W      GLYPH_ADVANCE*SCALE
 EQU PIXEL_H      CELL_H*SCALE
 EQU TILE         8
 
