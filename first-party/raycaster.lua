@@ -97,9 +97,9 @@ const state = words {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 }
 
-const title = bytes { 48, 88, 86, 77, 32, 47, 47, 32, 82, 65, 89, 67, 65, 83, 84, 69, 82 } -- 0XVM // RAYCASTER
-const status = bytes { 49, 54, 88, 49, 54 } -- 16X16
-const hint = bytes { 65, 82, 82, 79, 87, 83, 32, 84, 85, 82, 78, 32, 32, 85, 80, 47, 68, 79, 87, 78, 32, 87, 65, 76, 75, 32, 32, 83, 80, 65, 67, 69, 32, 83, 84, 82, 65, 70, 69, 32, 32, 69, 83, 67, 32, 81, 85, 73, 84 } -- ARROWS TURN  UP/DOWN WALK  SPACE STRAFE  ESC QUIT
+const title = "0XVM // RAYCASTER"
+const status = "16X16"
+const hint = "ARROWS TURN  UP/DOWN WALK  SPACE STRAFE  ESC QUIT"
 
 const glyphs = quads {
     0, -- space

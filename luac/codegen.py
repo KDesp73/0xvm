@@ -204,6 +204,7 @@ class Codegen:
         self.arrays: list[tuple[str, str, int]] = []
         self.constants: dict[str, int] = {}
         self.static_data: dict[str, tuple[str, str, int]] = {}
+        self.string_consts: dict[str, int] = {}
         self.data_items: list[tuple[str, str, list[int]]] = []
         self.includes: set[str] = set()
         self.label_count = 0
@@ -495,7 +496,7 @@ class Codegen:
         if isinstance(expr, nodes.Str):
             return True
         if isinstance(expr, nodes.Var):
-            return expr.name in self.scope.strings
+            return expr.name in self.scope.strings or expr.name in self.string_consts
         if isinstance(expr, nodes.Call):
             return expr.name == 'slice'
         return False
@@ -504,6 +505,8 @@ class Codegen:
         if isinstance(expr, nodes.Str):
             return len(expr.value)
         if isinstance(expr, nodes.Var):
+            if expr.name in self.string_consts:
+                return self.string_consts[expr.name]
             return self.scope.string_length(expr.name)
         if isinstance(expr, nodes.Call) and expr.name == 'slice':
             if len(expr.args) != 3:
@@ -526,6 +529,11 @@ class Codegen:
             self.emit_instr(f'PUSH {len(expr.value)}')
             return
         if isinstance(expr, nodes.Var):
+            if expr.name in self.string_consts:
+                label, _, _ = self.static_data[expr.name]
+                self.emit_instr(f'PUSH {label}')
+                self.emit_instr(f'PUSH {self.string_consts[expr.name]}')
+                return
             addr, length = self.scope.string_index(expr.name)
             self.emit_instr(f'LOCAL_GET {addr}')
             self.emit_instr(f'LOCAL_GET {length}')
@@ -750,6 +758,12 @@ class Codegen:
                 self.static_data[name] = (
                     label, statement.expr.directive, len(values),
                 )
+            elif isinstance(statement.expr, nodes.Str):
+                values = [ord(ch) for ch in statement.expr.value]
+                label = f'__lua_data_{len(self.data_items)}'
+                self.data_items.append((label, 'DB', values))
+                self.static_data[name] = (label, 'DB', len(values))
+                self.string_consts[name] = len(values)
             else:
                 self.constants[name] = self.require_const(statement.expr, context)
 
