@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'luac' / 'src'))
 
 from luac import nodes  # noqa: E402
 from luac.cli import compile_file, compile_source  # noqa: E402
