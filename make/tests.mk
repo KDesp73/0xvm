@@ -20,6 +20,8 @@ conformance-check: conformance $(BUILD_DIR)/0xvm ## Run the conformance ROM thro
 debugger-check: $(BUILD_DIR)/0xdb examples/gcd.asm $(DEBUGGER_SCRIPT) $(DEBUGGER_EXPECTED) ## Run a scripted 0xdb session
 	@echo "[RUN] 0xdb command check"
 	@./$(BUILD_DIR)/0xdb examples/gcd.asm -x $(DEBUGGER_SCRIPT) \
+		> $(BUILD_DIR)/debugger-actual.raw.txt && \
+		sed 's/\r$$//' $(BUILD_DIR)/debugger-actual.raw.txt \
 		> $(BUILD_DIR)/debugger-actual.txt
 	@diff -u $(DEBUGGER_EXPECTED) $(BUILD_DIR)/debugger-actual.txt
 
@@ -30,7 +32,9 @@ lua-debug-check: $(BUILD_DIR)/0xdb $(BUILD_DIR)/lua-control.rom \
 	@echo "[RUN] 0xdb Lua source-map check"
 	@./$(BUILD_DIR)/0xdb $(BUILD_DIR)/lua-control.rom \
 		-s $(BUILD_DIR)/lua-control.asm -m $(BUILD_DIR)/lua-control.lumap \
-		-x $(LUA_DEBUG_SCRIPT) > $(BUILD_DIR)/lua-debug-actual.txt
+		-x $(LUA_DEBUG_SCRIPT) > $(BUILD_DIR)/lua-debug-actual.raw.txt && \
+		sed 's/\r$$//' $(BUILD_DIR)/lua-debug-actual.raw.txt \
+		> $(BUILD_DIR)/lua-debug-actual.txt
 	@diff -u $(LUA_DEBUG_EXPECTED) $(BUILD_DIR)/lua-debug-actual.txt
 
 .PHONY: test
