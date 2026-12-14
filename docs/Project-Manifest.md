@@ -64,6 +64,7 @@ Extra arguments after a task are forwarded:
 | `assembler` | string | Path to `0xasm`, relative to the manifest. |
 | `assembler_target` | string | Make target used to build `0xasm` when missing. |
 | `lua_compiler` | array of strings | Command that compiles Lua source to 0xasm. |
+| `lua_pythonpath` | string | Optional source directory prepended to `PYTHONPATH` for the Lua compiler. |
 
 ### `[[roms]]`
 

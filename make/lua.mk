@@ -5,12 +5,12 @@
 $(BUILD_DIR)/lua-%.asm: $(TEST_DIR)/lua/%.lua $(LUA_MODULE_SRCS) \
                         $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
 	@echo "[INFO] Compiling Lua source $*"
-	@python3 -m luac $< -o $@ -m $(BUILD_DIR)/lua-$*.lumap
+	@$(LUAC_RUN) $< -o $@ -m $(BUILD_DIR)/lua-$*.lumap
 
 $(BUILD_DIR)/lua-%.lumap: $(TEST_DIR)/lua/%.lua $(LUA_MODULE_SRCS) \
                           $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
 	@echo "[INFO] Compiling Lua source map $*"
-	@python3 -m luac $< -o $(BUILD_DIR)/lua-$*.asm -m $@
+	@$(LUAC_RUN) $< -o $(BUILD_DIR)/lua-$*.asm -m $@
 
 $(BUILD_DIR)/lua-%.rom: $(BUILD_DIR)/lua-%.asm $(BUILD_DIR)/0xasm
 	@echo "[INFO] Assembling Lua output $*"
@@ -21,18 +21,18 @@ $(LUA_DEVICE_SMOKE_SRC): $(TEST_DIR)/lua/devices.lua | $(BUILD_DIR)
 
 $(BUILD_DIR)/lua-devices-smoke.asm: $(LUA_DEVICE_SMOKE_SRC) $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
 	@echo "[INFO] Compiling Lua device smoke source"
-	@python3 -m luac $< -o $@
+	@$(LUAC_RUN) $< -o $@
 
 $(LUA_RAYCASTER_ASM): $(LUA_RAYCASTER_SRC) $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
 	@echo "[INFO] Compiling Lua raycaster source"
-	@python3 -m luac $< -o $@ -m $(BUILD_DIR)/lua-raycaster.lumap
+	@$(LUAC_RUN) $< -o $@ -m $(BUILD_DIR)/lua-raycaster.lumap
 
 $(LUA_RAYCASTER_CLI_SRC): $(LUA_RAYCASTER_SRC) | $(BUILD_DIR)
 	@sed 's/^const ENABLE = 1$$/const ENABLE = 0/' $< > $@
 
 $(LUA_RAYCASTER_CLI_ASM): $(LUA_RAYCASTER_CLI_SRC) $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
 	@echo "[INFO] Compiling Lua raycaster CLI source"
-	@python3 -m luac $< -o $@
+	@$(LUAC_RUN) $< -o $@
 
 $(LUA_RAYCASTER_SMOKE_SRC): $(LUA_RAYCASTER_SRC) | $(BUILD_DIR)
 	@sed -e 's/^const FRAME_MS = 33$$/const FRAME_MS = 1/' \
@@ -40,7 +40,7 @@ $(LUA_RAYCASTER_SMOKE_SRC): $(LUA_RAYCASTER_SRC) | $(BUILD_DIR)
 
 $(LUA_RAYCASTER_SMOKE_ASM): $(LUA_RAYCASTER_SMOKE_SRC) $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
 	@echo "[INFO] Compiling Lua raycaster smoke source"
-	@python3 -m luac $< -o $@
+	@$(LUAC_RUN) $< -o $@
 
 $(LUA_RAYCASTER_WASM_SRC): $(LUA_RAYCASTER_SRC) | $(BUILD_DIR)
 	@sed -e 's/^const REPORT = 0$$/const REPORT = 1/' \
@@ -48,11 +48,11 @@ $(LUA_RAYCASTER_WASM_SRC): $(LUA_RAYCASTER_SRC) | $(BUILD_DIR)
 
 $(LUA_RAYCASTER_WASM_ASM): $(LUA_RAYCASTER_WASM_SRC) $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
 	@echo "[INFO] Compiling Lua raycaster browser source"
-	@python3 -m luac $< -o $@
+	@$(LUAC_RUN) $< -o $@
 
 $(GAME_OF_LIFE_ASM): $(GAME_OF_LIFE_SRC) $(LUAC_MODULES) $(PYPROJECT) | $(BUILD_DIR)
 	@echo "[INFO] Compiling Lua game of life source"
-	@python3 -m luac $< -o $@ -m $(BUILD_DIR)/game-of-life.lumap
+	@$(LUAC_RUN) $< -o $@ -m $(BUILD_DIR)/game-of-life.lumap
 
 $(GAME_OF_LIFE_ROM): $(GAME_OF_LIFE_ASM) $(BUILD_DIR)/0xasm
 	@echo "[INFO] Assembling Lua game of life ROM"
@@ -111,4 +111,4 @@ lua-check: $(LUA_ROMS) $(LUA_MAPS) $(BUILD_DIR)/0xvm ## Compile and run the Lua 
 .PHONY: luac-install
 luac-install: ## Install the 0xluac CLI in editable mode
 	@echo "[INFO] Installing 0xluac"
-	@$(PIP) install -e .
+	@$(PIP) install -e ./$(LUAC_DIR)

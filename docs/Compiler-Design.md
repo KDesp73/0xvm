@@ -31,7 +31,7 @@ The compiler is designed around a few simple constraints:
 
 ## 2. Compiler pipeline
 
-The compiler is split into small modules under `luac/`:
+The compiler is split into small modules under `luac/src/luac/`:
 
 | Module | Responsibility |
 | --- | --- |

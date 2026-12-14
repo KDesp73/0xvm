@@ -30,6 +30,8 @@ The optional `-m/--map` file is a Lua source-line sidecar for `0xdb`.
 `0xluac` is the installed form of the same command; the name avoids a collision
 with the Lua `luac` compiler. The package requires Python 3.10 or newer.
 
+From a source checkout, use `PYTHONPATH=luac/src python3 -m luac` instead.
+
 | Flag / argument | Meaning |
 | --- | --- |
 | `SOURCE` | input `.lua` file |
@@ -41,7 +43,7 @@ with the Lua `luac` compiler. The package requires Python 3.10 or newer.
 Install the command with:
 
 ```sh
-pip3 install -e .
+pip3 install -e ./luac
 # or
 make luac-install
 ```

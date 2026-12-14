@@ -92,8 +92,11 @@ TYPOGRAPHY_DIR = first-party/typography
 TYPOGRAPHY_SRC = $(wildcard $(TYPOGRAPHY_DIR)/*.asm)
 TYPOGRAPHY_SMOKE_SRC = $(BUILD_DIR)/typography-smoke.asm
 TYPOGRAPHY_SMOKE_ROM = $(BUILD_DIR)/typography-smoke.rom
-LUAC_MODULES    = $(wildcard luac/*.py)
-PYPROJECT       = pyproject.toml
+LUAC_DIR        = luac
+LUAC_SRC_DIR    = $(LUAC_DIR)/src
+LUAC_MODULES    = $(wildcard $(LUAC_SRC_DIR)/luac/*.py)
+LUAC_RUN        = PYTHONPATH="$(LUAC_SRC_DIR)" $(PYTHON) -m luac
+PYPROJECT       = $(LUAC_DIR)/pyproject.toml
 PIP            ?= pip3
 LUA_CASES       = smoke functions arrays heap bitops data strings modules control logic syntax devices
 LUA_SRCS        = $(foreach case,$(LUA_CASES),$(TEST_DIR)/lua/$(case).lua)

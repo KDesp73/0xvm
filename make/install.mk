@@ -31,8 +31,8 @@ install: libs $(TOOLS) $(if $(SDL_HOST),$(SDL_HOST)) ## Install tools, libraries
 	@echo "[INFO] Installing headers to $(DESTDIR)$(INCLUDEDIR)"
 	@install -d "$(DESTDIR)$(INCLUDEDIR)"
 	@install -m 644 $(INCLUDE_DIR)/*.h "$(DESTDIR)$(INCLUDEDIR)/"
-	@echo "[INFO] Installing Python tools ($(PIP) install $(PIP_USER_FLAG) .)"
-	@$(PIP) install $(PIP_USER_FLAG) .
+	@echo "[INFO] Installing Python tools ($(PIP) install $(PIP_USER_FLAG) ./$(LUAC_DIR))"
+	@$(PIP) install $(PIP_USER_FLAG) ./$(LUAC_DIR)
 
 .PHONY: uninstall
 uninstall: ## Remove installed tools, libraries, headers, and Python package

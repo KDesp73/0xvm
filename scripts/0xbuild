@@ -136,6 +136,9 @@ def validate(data: Any, root: Path) -> list[str]:
         _check_rel_path(root, build.get("assembler"), "build.assembler", errors)
         _check_rel_path(root, build.get("assembler_target"), "build.assembler_target", errors)
         _string_list(build.get("lua_compiler"), "build.lua_compiler", errors)
+        if "lua_pythonpath" in build:
+            _check_rel_path(root, build["lua_pythonpath"], "build.lua_pythonpath", errors,
+                            must_exist=True, expect="dir")
 
     watch_config = data.get("watch")
     if not isinstance(watch_config, dict):
@@ -258,11 +261,12 @@ def load_manifest(path: str | Path = "0xvm.toml") -> Manifest:
     return Manifest(manifest_path, manifest_path.parent, data)
 
 
-def _run(argv: list[str], cwd: Path, label: str | None = None) -> int:
+def _run(argv: list[str], cwd: Path, label: str | None = None,
+         env: dict[str, str] | None = None) -> int:
     if label:
         print(f"[RUN] {label}", flush=True)
     try:
-        return subprocess.run(argv, cwd=cwd, check=False).returncode
+        return subprocess.run(argv, cwd=cwd, check=False, env=env).returncode
     except FileNotFoundError as exc:
         raise BuildError(f"cannot execute {argv[0]!r}: {exc}") from exc
 
@@ -281,6 +285,17 @@ def _ensure_assembler(manifest: Manifest) -> Path:
     if not assembler.is_file():
         raise BuildError(f"make did not produce {build['assembler']}")
     return assembler
+
+
+def _lua_env(manifest: Manifest) -> dict[str, str] | None:
+    pythonpath = manifest.data["build"].get("lua_pythonpath")
+    if not pythonpath:
+        return None
+    env = os.environ.copy()
+    source_dir = str(manifest.root / pythonpath)
+    existing = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = os.pathsep.join([source_dir, existing] if existing else [source_dir])
+    return env
 
 
 def _assemble(manifest: Manifest, rom: dict[str, Any], source: str, output: str) -> None:
@@ -310,7 +325,7 @@ def build_rom(manifest: Manifest, rom: dict[str, Any]) -> None:
     argv = compiler + [str(manifest.root / rom["source"]), "-o", str(intermediate_path)]
     if "map" in rom:
         argv.extend(["-m", str(manifest.root / rom["map"])])
-    rc = _run(argv, manifest.root, f"Compiling Lua source {rom['name']}")
+    rc = _run(argv, manifest.root, f"Compiling Lua source {rom['name']}", env=_lua_env(manifest))
     if rc != 0:
         raise BuildError(f"Lua compiler failed for {rom['name']} (exit {rc})")
 

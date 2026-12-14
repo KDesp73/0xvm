@@ -68,6 +68,7 @@ class ManifestTest(unittest.TestCase):
     def test_root_manifest_is_valid(self) -> None:
         manifest = oxbuild.load_manifest(ROOT / "0xvm.toml")
         self.assertEqual(manifest.data["project"]["name"], "0xvm")
+        self.assertEqual(manifest.data["build"]["lua_pythonpath"], "luac/src")
         self.assertIn("boot", [rom["name"] for rom in manifest.data["roms"]])
         self.assertIn("test", manifest.data["tasks"])
 
@@ -124,6 +125,16 @@ output = "build/demo2.rom"
         with tempfile.TemporaryDirectory() as tmp:
             path = self.write_manifest(Path(tmp), text)
             with self.assertRaisesRegex(oxbuild.ManifestError, "reserved"):
+                oxbuild.load_manifest(path)
+
+    def test_rejects_missing_lua_pythonpath(self) -> None:
+        text = BASE_MANIFEST.replace(
+            'lua_compiler = ["python3", "-m", "luac"]',
+            'lua_compiler = ["python3", "-m", "luac"]\nlua_pythonpath = "missing"',
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write_manifest(Path(tmp), text)
+            with self.assertRaisesRegex(oxbuild.ManifestError, "build.lua_pythonpath"):
                 oxbuild.load_manifest(path)
 
     def test_rejects_path_outside_manifest(self) -> None:

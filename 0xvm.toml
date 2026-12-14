@@ -16,6 +16,7 @@ build_dir = "build"
 assembler = "build/0xasm"
 assembler_target = "build/0xasm"
 lua_compiler = ["python3", "-m", "luac"]
+lua_pythonpath = "luac/src"
 
 [watch]
 poll_ms = 300
@@ -76,7 +77,7 @@ command = ["make", "all"]
 watch = [
   "src", "include", "apps", "hosts", "deps", "stdlib",
   "first-party", "luac", "site", "docs", "scripts", "make",
-  "bindings", "Makefile", "pyproject.toml", "0xvm.toml",
+  "bindings", "Makefile", "luac/pyproject.toml", "0xvm.toml",
 ]
 
 [tasks.test]
@@ -85,7 +86,7 @@ command = ["make", "test"]
 watch = [
   "src", "include", "apps", "hosts", "tests", "stdlib",
   "first-party", "luac", "examples", "fuzz", "make",
-  "Makefile", "pyproject.toml", "0xvm.toml",
+  "Makefile", "luac/pyproject.toml", "0xvm.toml",
 ]
 
 [tasks.lua-check]
@@ -93,7 +94,7 @@ description = "Compile and run the Lua golden programs"
 command = ["make", "lua-check"]
 watch = [
   "luac", "stdlib", "tests/lua", "first-party", "make",
-  "Makefile", "pyproject.toml", "0xvm.toml",
+  "Makefile", "luac/pyproject.toml", "0xvm.toml",
 ]
 
 [tasks.manifest-check]

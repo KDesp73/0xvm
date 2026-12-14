@@ -1,6 +1,7 @@
 # --- Build Directories & Binaries ---
 /bin/
 /build/
+/luac/build/
 /out/
 /dist/
 
