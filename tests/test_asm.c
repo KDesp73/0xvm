@@ -4,6 +4,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <io.h>
+#endif
 
 #include "asm.h"
 #include "tests.h"
@@ -1001,7 +1004,11 @@ static void test_includes(void)
     /* Relative includes resolve against the including file's directory. */
     const char *sub_dir = "build/asm_inc_sub";
     const char *nested_main = "build/asm_inc_sub/main.asm";
+#ifdef _WIN32
+    (void)_mkdir(sub_dir);
+#else
     (void)mkdir(sub_dir, 0755);
+#endif
     write_temp(nested_main,
         "INCLUDE \"../asm_inc_lib.asm\"\n"
         "PUSH LIB_VALUE\n"

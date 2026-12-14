@@ -36,6 +36,11 @@ jobs:
             profile: release
             make_args: "type=RELEASE"
     steps:
+      # Golden files and scripted transcripts must keep LF endings on Windows.
+      - name: Disable CRLF conversion
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
