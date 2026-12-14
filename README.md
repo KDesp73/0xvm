@@ -81,6 +81,8 @@ make wasm-check
 make boot-check
 make lua-check
 make bindings-check
+make fuzz                        # libFuzzer pass over the assembler, ROM loader, and VM
+make fuzz FUZZ_STANDALONE=1      # deterministic fallback without libFuzzer
 ```
 
 ## Benchmarks

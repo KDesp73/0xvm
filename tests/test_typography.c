@@ -30,9 +30,9 @@ enum {
 #define CARET_COLOR 0xB9E5ADu   /* house accent: focus/cursor */
 #define TEXT_X      16          /* one tile inside the hairline box */
 #define TEXT_Y      24          /* below the 8px header and box top */
-#define CELL_W_PX   8           /* 8x8 house cell */
-#define CELL_H_PX   8
-#define GLYPH_W_PX  5           /* 5px glyph plus a 3px caret gutter */
+#define CELL_H_PX   8           /* 8x8 house cell */
+#define GLYPH_ADVANCE_PX 6      /* 5px glyph ink plus 1px gutter */
+#define GLYPH_W_PX  5
 #define MAX_CARET_PIXELS 4096
 
 typedef struct {
@@ -135,12 +135,12 @@ static void expect_text(Typo *t, const char *want, int32_t caret)
     CHECK(t->vm.sp == 0u);      /* edit keys must not leak stack arguments */
 }
 
-/* The caret must occupy the trailing gutter of its cell, not the centre of
- * the glyph drawn in that cell. The first gutter pixel is the ink outline;
- * the two accent pixels after it are tracked here. */
+/* The caret must follow the glyph ink, not sit in the centre of the glyph.
+ * The first pixel is the ink outline; the two accent pixels after it are
+ * tracked here. */
 static void expect_caret_column(Typo *t, int32_t column)
 {
-    uint16_t want_x = (uint16_t)(TEXT_X + column * CELL_W_PX + GLYPH_W_PX + 1);
+    uint16_t want_x = (uint16_t)(TEXT_X + column * GLYPH_ADVANCE_PX + GLYPH_W_PX + 1);
     bool left = false, right = false;
 
     CHECK(t->caret_count > 0u);
@@ -149,7 +149,7 @@ static void expect_caret_column(Typo *t, int32_t column)
         CHECK(p.y >= TEXT_Y && p.y < TEXT_Y + CELL_H_PX);
         if (p.x == want_x) left = true;
         if (p.x == want_x + 1u) right = true;
-        CHECK(p.x != (uint16_t)(TEXT_X + column * CELL_W_PX + 4));
+        CHECK(p.x != (uint16_t)(TEXT_X + column * GLYPH_ADVANCE_PX + 4));
     }
     CHECK(left && right);
     t->caret_count = 0u;

@@ -50,3 +50,36 @@ test: $(TEST_BIN) $(BUILD_DIR)/0xvm ## Build and run the test app and conformanc
 ifeq ($(EMCC_FOUND),yes)
 	@$(MAKE) --no-print-directory wasm-check
 endif
+
+FUZZ_CC       ?= clang
+FUZZ_CORPUS    = $(BUILD_DIR)/fuzz-corpus
+FUZZ_SECONDS  ?= 30
+FUZZ_SEEDS    ?= examples/counter.asm examples/gcd.asm examples/features.asm
+FUZZ_ARTIFACT_PREFIX = $(BUILD_DIR)/fuzz-crash-
+FUZZ_STANDALONE ?= 0
+FUZZ_STANDALONE_ITERS ?= 20000
+FUZZ_BIN       = $(BUILD_DIR)/fuzz-0xvm$(if $(filter 1,$(FUZZ_STANDALONE)),-standalone)
+
+$(FUZZ_BIN): fuzz/main.c $(SRC) $(INCLUDE_DIR)/asm.h $(INCLUDE_DIR)/vm.h | $(BUILD_DIR)
+	@echo "[INFO] Building fuzz target"
+ifeq ($(FUZZ_STANDALONE),1)
+	$(FUZZ_CC) -std=c11 -g -O1 -fsanitize=address,undefined \
+		-DFUZZ_STANDALONE -DFUZZ_STANDALONE_ITERS=$(FUZZ_STANDALONE_ITERS) \
+		-I$(INCLUDE_DIR) '-DASM_STDLIB_DIR="$(CURDIR)/$(STDLIB_DIR)"' \
+		$< $(SRC) -o $@ -lm
+else
+	$(FUZZ_CC) -std=c11 -g -O1 -fsanitize=fuzzer,address,undefined \
+		-I$(INCLUDE_DIR) '-DASM_STDLIB_DIR="$(CURDIR)/$(STDLIB_DIR)"' \
+		$< $(SRC) -o $@ -lm
+endif
+
+.PHONY: fuzz
+fuzz: $(FUZZ_BIN) ## Fuzz the assembler, ROM loader, and VM [FUZZ_SECONDS=30]
+ifeq ($(FUZZ_STANDALONE),1)
+	$(FUZZ_BIN) $(FUZZ_SEEDS)
+else
+	@mkdir -p $(FUZZ_CORPUS)
+	@cp $(FUZZ_SEEDS) $(FUZZ_CORPUS)/
+	$(FUZZ_BIN) -max_total_time=$(FUZZ_SECONDS) -max_len=4096 \
+		-artifact_prefix=$(FUZZ_ARTIFACT_PREFIX) $(FUZZ_CORPUS)
+endif

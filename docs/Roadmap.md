@@ -75,6 +75,15 @@ such as `make conformance-check`, `make sdl-check`, `make wasm-check`, and
      low-level memory logic.
    - Emits source-line metadata so `0xdb` can step through Lua source.
 
+8. **CI and nightly benchmarks — [done].**
+   - `.github/workflows/ci.yml` builds and tests on Linux, macOS, and Windows
+     (MSYS2), with debug and release profiles, gcov/lcov coverage, and the
+     default ASan/UBSan debug build.
+   - `make fuzz` drives a libFuzzer harness over assembly source, VMIM ROMs,
+     and raw images; CI runs it for a bounded pass and uploads crash artifacts.
+   - `.github/workflows/nightly.yml` runs the benchmark suite daily, compares
+     against the committed baseline, and uploads the results.
+
 ## Later
 
 1. **Richer debugger — [later].**

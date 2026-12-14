@@ -1,0 +1,165 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Build and test (${{ matrix.os }}, ${{ matrix.profile }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            profile: debug
+            make_args: ""
+          - os: ubuntu-latest
+            profile: release
+            make_args: "type=RELEASE"
+          - os: macos-latest
+            profile: debug
+            make_args: ""
+          - os: windows-latest
+            profile: release
+            make_args: "type=RELEASE"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        if: runner.os != 'Windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up MSYS2 toolchain
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            make
+            diffutils
+            mingw-w64-x86_64-python
+
+      - name: Ensure python3 is available
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          if ! command -v python3 >/dev/null 2>&1; then
+            printf '#!/bin/sh\nexec python "$@"\n' > /mingw64/bin/python3
+            chmod +x /mingw64/bin/python3
+          fi
+
+      - name: Build and test
+        if: runner.os != 'Windows'
+        run: |
+          make -j2 all ${{ matrix.make_args }}
+          make -j2 test ${{ matrix.make_args }}
+
+      - name: Build and test (MSYS2)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          make -j2 all ${{ matrix.make_args }}
+          make -j2 test ${{ matrix.make_args }}
+
+  coverage:
+    name: Coverage (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install lcov
+        run: sudo apt-get update && sudo apt-get install -y lcov
+
+      - name: Build and test with coverage
+        env:
+          CFLAGS: --coverage -O0 -g
+          LDFLAGS: --coverage -lm
+        run: make -j2 type=RELEASE test
+
+      - name: Collect coverage
+        run: |
+          lcov --capture --directory build --output-file build/coverage.info
+          lcov --remove build/coverage.info '/usr/*' '*/tests/*' \
+            --output-file build/coverage.info
+          lcov --list build/coverage.info
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: build/coverage.info
+
+  sanitizers:
+    name: Sanitizers (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Debug builds enable ASan/UBSan in make/config.mk.
+      - name: Build and test with ASan/UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: make -j2 test
+
+  fuzz:
+    name: Fuzz (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install clang
+        run: sudo apt-get update && sudo apt-get install -y clang
+
+      - name: Fuzz assembler, ROM loader, and VM
+        run: make fuzz FUZZ_SECONDS=60
+
+      - name: Upload fuzz crashes
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crashes
+          path: build/fuzz-crash-*
+          if-no-files-found: ignore
