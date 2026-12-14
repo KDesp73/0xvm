@@ -1,0 +1,565 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""0xbuild - validate and drive the 0xvm project manifest.
+
+The manifest describes project identity, buildable ROM targets, task shortcuts,
+and watch sets. Make remains the build engine; this tool only coordinates it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import os
+import re
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any, Callable, Iterable, Iterator
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover - exercised by Python 3.10 only
+    tomllib = None  # type: ignore[assignment]
+
+SCHEMA_VERSION = 1
+ROM_TYPES = {"asm", "lua"}
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+RESERVED_TASKS = {"check", "list", "build", "run", "watch"}
+
+
+class ManifestError(Exception):
+    """Raised when 0xvm.toml is missing, invalid, or refers to missing data."""
+
+
+class BuildError(Exception):
+    """Raised when a manifest-driven command fails."""
+
+
+@dataclass(frozen=True)
+class Manifest:
+    path: Path
+    root: Path
+    data: dict[str, Any]
+
+
+def _error(errors: list[str], field: str, message: str) -> None:
+    errors.append(f"{field}: {message}")
+
+
+def _nonempty_string(value: Any, field: str, errors: list[str]) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        _error(errors, field, "must be a non-empty string")
+        return None
+    return value
+
+
+def _string_list(value: Any, field: str, errors: list[str], *, allow_empty: bool = False) -> list[str]:
+    if not isinstance(value, list):
+        _error(errors, field, "must be an array of strings")
+        return []
+    if not value and not allow_empty:
+        _error(errors, field, "must not be empty")
+        return []
+    result: list[str] = []
+    for index, item in enumerate(value):
+        text = _nonempty_string(item, f"{field}[{index}]", errors)
+        if text is not None:
+            result.append(text)
+    return result
+
+
+def _check_rel_path(root: Path, value: Any, field: str, errors: list[str],
+                    *, must_exist: bool = False, expect: str | None = None) -> str | None:
+    text = _nonempty_string(value, field, errors)
+    if text is None:
+        return None
+
+    absolute = (Path(text).is_absolute() or PurePosixPath(text).is_absolute()
+                or PureWindowsPath(text).is_absolute())
+    if absolute:
+        _error(errors, field, "must be relative to the manifest directory")
+        return None
+    if any(part == ".." for part in text.replace("\\", "/").split("/")):
+        _error(errors, field, "must not contain '..'")
+        return None
+
+    target = root / text
+    if must_exist and not target.exists():
+        _error(errors, field, f"path does not exist: {text}")
+        return None
+    if expect == "file" and target.exists() and not target.is_file():
+        _error(errors, field, f"expected a file: {text}")
+        return None
+    if expect == "dir" and target.exists() and not target.is_dir():
+        _error(errors, field, f"expected a directory: {text}")
+        return None
+    return text
+
+
+def _under_build_dir(value: str, build_dir: str) -> bool:
+    child = value.replace("\\", "/").strip("/")
+    parent = build_dir.replace("\\", "/").strip("/")
+    return child == parent or child.startswith(parent + "/")
+
+
+def validate(data: Any, root: Path) -> list[str]:
+    errors: list[str] = []
+
+    if not isinstance(data, dict):
+        return ["root: must be a TOML table"]
+
+    manifest = data.get("manifest")
+    if not isinstance(manifest, dict):
+        _error(errors, "manifest", "must be a table")
+    elif manifest.get("version") != SCHEMA_VERSION:
+        _error(errors, "manifest.version", f"must be {SCHEMA_VERSION}")
+
+    project = data.get("project")
+    if not isinstance(project, dict):
+        _error(errors, "project", "must be a table")
+    else:
+        for key in ("name", "version", "license", "description", "repository"):
+            _nonempty_string(project.get(key), f"project.{key}", errors)
+        abi = project.get("abi")
+        if not isinstance(abi, int) or isinstance(abi, bool) or abi <= 0:
+            _error(errors, "project.abi", "must be a positive integer")
+
+    build_dir = "build"
+    build = data.get("build")
+    if not isinstance(build, dict):
+        _error(errors, "build", "must be a table")
+    else:
+        build_dir = _check_rel_path(root, build.get("build_dir"), "build.build_dir", errors) or build_dir
+        _check_rel_path(root, build.get("assembler"), "build.assembler", errors)
+        _check_rel_path(root, build.get("assembler_target"), "build.assembler_target", errors)
+        _string_list(build.get("lua_compiler"), "build.lua_compiler", errors)
+
+    watch_config = data.get("watch")
+    if not isinstance(watch_config, dict):
+        _error(errors, "watch", "must be a table")
+    else:
+        for key in ("poll_ms", "debounce_ms"):
+            value = watch_config.get(key)
+            if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                _error(errors, f"watch.{key}", "must be a positive integer")
+        _string_list(watch_config.get("ignore"), "watch.ignore", errors, allow_empty=True)
+
+    roms = data.get("roms")
+    if not isinstance(roms, list):
+        _error(errors, "roms", "must be an array of tables")
+    else:
+        seen: set[str] = set()
+        for index, rom in enumerate(roms):
+            field = f"roms[{index}]"
+            if not isinstance(rom, dict):
+                _error(errors, field, "must be a table")
+                continue
+
+            name = _nonempty_string(rom.get("name"), f"{field}.name", errors)
+            if name is not None:
+                if not NAME_RE.match(name):
+                    _error(errors, f"{field}.name", "must use letters, digits, '-' or '_'")
+                elif name in seen:
+                    _error(errors, f"{field}.name", f"duplicate ROM target: {name}")
+                else:
+                    seen.add(name)
+
+            rom_type = _nonempty_string(rom.get("type"), f"{field}.type", errors)
+            if rom_type is not None and rom_type not in ROM_TYPES:
+                _error(errors, f"{field}.type", f"must be one of: {', '.join(sorted(ROM_TYPES))}")
+
+            _check_rel_path(root, rom.get("source"), f"{field}.source", errors,
+                            must_exist=True, expect="file")
+            output = _check_rel_path(root, rom.get("output"), f"{field}.output", errors)
+            if output is not None and not _under_build_dir(output, build_dir):
+                _error(errors, f"{field}.output", f"must be inside {build_dir}")
+
+            include_dirs = rom.get("include_dirs", [])
+            if not isinstance(include_dirs, list):
+                _error(errors, f"{field}.include_dirs", "must be an array of strings")
+            else:
+                for inc_index, include_dir in enumerate(include_dirs):
+                    _check_rel_path(root, include_dir, f"{field}.include_dirs[{inc_index}]", errors,
+                                    must_exist=True, expect="dir")
+
+            watch_paths = rom.get("watch", [])
+            if not isinstance(watch_paths, list):
+                _error(errors, f"{field}.watch", "must be an array of strings")
+            else:
+                for watch_index, watch_path in enumerate(watch_paths):
+                    _check_rel_path(root, watch_path, f"{field}.watch[{watch_index}]", errors)
+
+            if rom_type == "lua":
+                intermediate = _check_rel_path(root, rom.get("intermediate"),
+                                               f"{field}.intermediate", errors)
+                if intermediate is not None and not _under_build_dir(intermediate, build_dir):
+                    _error(errors, f"{field}.intermediate", f"must be inside {build_dir}")
+                if "map" in rom:
+                    mapping = _check_rel_path(root, rom["map"], f"{field}.map", errors)
+                    if mapping is not None and not _under_build_dir(mapping, build_dir):
+                        _error(errors, f"{field}.map", f"must be inside {build_dir}")
+            else:
+                for key in ("intermediate", "map"):
+                    if key in rom:
+                        _error(errors, f"{field}.{key}", f"only valid for ROM type 'lua'")
+                if "lua" in rom:
+                    _error(errors, f"{field}.lua", "unknown field")
+
+    tasks = data.get("tasks")
+    if not isinstance(tasks, dict):
+        _error(errors, "tasks", "must be a table")
+    else:
+        for name, task in tasks.items():
+            field = f"tasks.{name}"
+            if not NAME_RE.match(name):
+                _error(errors, field, "task name must use letters, digits, '-' or '_'")
+            if name in RESERVED_TASKS:
+                _error(errors, field, f"task name is reserved: {name}")
+            if not isinstance(task, dict):
+                _error(errors, field, "must be a table")
+                continue
+            if "description" in task:
+                _nonempty_string(task["description"], f"{field}.description", errors)
+            _string_list(task.get("command"), f"{field}.command", errors)
+            watch_paths = task.get("watch", [])
+            if not isinstance(watch_paths, list):
+                _error(errors, f"{field}.watch", "must be an array of strings")
+            else:
+                for watch_index, watch_path in enumerate(watch_paths):
+                    _check_rel_path(root, watch_path, f"{field}.watch[{watch_index}]", errors)
+
+    return errors
+
+
+def load_manifest(path: str | Path = "0xvm.toml") -> Manifest:
+    if tomllib is None:
+        raise ManifestError("0xbuild requires Python 3.11+ (for tomllib)")
+
+    manifest_path = Path(path).resolve()
+    if not manifest_path.is_file():
+        raise ManifestError(f"{manifest_path}: manifest not found")
+
+    try:
+        with manifest_path.open("rb") as handle:
+            data = tomllib.load(handle)
+    except OSError as exc:
+        raise ManifestError(f"{manifest_path}: {exc}") from exc
+    except tomllib.TOMLDecodeError as exc:
+        raise ManifestError(f"{manifest_path}: {exc}") from exc
+
+    errors = validate(data, manifest_path.parent)
+    if errors:
+        details = "\n".join(f"  {error}" for error in errors)
+        raise ManifestError(f"{manifest_path} is invalid:\n{details}")
+
+    return Manifest(manifest_path, manifest_path.parent, data)
+
+
+def _run(argv: list[str], cwd: Path, label: str | None = None) -> int:
+    if label:
+        print(f"[RUN] {label}", flush=True)
+    try:
+        return subprocess.run(argv, cwd=cwd, check=False).returncode
+    except FileNotFoundError as exc:
+        raise BuildError(f"cannot execute {argv[0]!r}: {exc}") from exc
+
+
+def _ensure_assembler(manifest: Manifest) -> Path:
+    build = manifest.data["build"]
+    assembler = manifest.root / build["assembler"]
+    if assembler.is_file():
+        return assembler
+
+    target = build["assembler_target"]
+    print(f"[INFO] Building {target} via make", flush=True)
+    rc = _run([os.environ.get("MAKE", "make"), target], manifest.root)
+    if rc != 0:
+        raise BuildError(f"could not build {target} (exit {rc})")
+    if not assembler.is_file():
+        raise BuildError(f"make did not produce {build['assembler']}")
+    return assembler
+
+
+def _assemble(manifest: Manifest, rom: dict[str, Any], source: str, output: str) -> None:
+    assembler = _ensure_assembler(manifest)
+    output_path = manifest.root / output
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    argv = [str(assembler), str(manifest.root / source), "-o", str(output_path)]
+    for include_dir in rom.get("include_dirs", []):
+        argv.extend(["-I", str(manifest.root / include_dir)])
+
+    rc = _run(argv, manifest.root, f"Assembling {rom['name']} -> {output}")
+    if rc != 0:
+        raise BuildError(f"assembler failed for {rom['name']} (exit {rc})")
+
+
+def build_rom(manifest: Manifest, rom: dict[str, Any]) -> None:
+    if rom["type"] == "asm":
+        _assemble(manifest, rom, rom["source"], rom["output"])
+        return
+
+    compiler = list(manifest.data["build"]["lua_compiler"])
+    intermediate = rom["intermediate"]
+    intermediate_path = manifest.root / intermediate
+    intermediate_path.parent.mkdir(parents=True, exist_ok=True)
+
+    argv = compiler + [str(manifest.root / rom["source"]), "-o", str(intermediate_path)]
+    if "map" in rom:
+        argv.extend(["-m", str(manifest.root / rom["map"])])
+    rc = _run(argv, manifest.root, f"Compiling Lua source {rom['name']}")
+    if rc != 0:
+        raise BuildError(f"Lua compiler failed for {rom['name']} (exit {rc})")
+
+    _assemble(manifest, rom, intermediate, rom["output"])
+
+
+def _find_rom(manifest: Manifest, name: str) -> dict[str, Any]:
+    for rom in manifest.data.get("roms", []):
+        if rom.get("name") == name:
+            return rom
+    raise ManifestError(f"unknown ROM target: {name}")
+
+
+def _find_task(manifest: Manifest, name: str) -> dict[str, Any]:
+    tasks = manifest.data.get("tasks", {})
+    if name not in tasks:
+        raise ManifestError(f"unknown task: {name}")
+    return tasks[name]
+
+
+def _remainder(args: Iterable[str]) -> list[str]:
+    values = list(args)
+    if values and values[0] == "--":
+        values.pop(0)
+    return values
+
+
+def _ignored(relative: str, patterns: Iterable[str]) -> bool:
+    for pattern in patterns:
+        normalized = pattern.replace("\\", "/").lstrip("./")
+        if not normalized:
+            continue
+        if fnmatch.fnmatch(relative, normalized):
+            return True
+        prefix = normalized
+        for suffix in ("/**", "/*"):
+            if prefix.endswith(suffix):
+                prefix = prefix[: -len(suffix)]
+        if fnmatch.fnmatch(relative, prefix) or relative.startswith(prefix + "/"):
+            return True
+    return False
+
+
+def _signature(path: Path) -> tuple[Any, ...]:
+    try:
+        stat = path.stat()
+    except OSError:
+        return ("missing",)
+    if path.is_dir():
+        return ("dir", stat.st_mtime_ns)
+    return ("file", stat.st_mtime_ns, stat.st_size)
+
+
+def _expand_watch_spec(root: Path, spec: str, ignore: list[str]) -> Iterator[tuple[str, tuple[Any, ...]]]:
+    has_glob = any(char in spec for char in "*?[")
+    if has_glob:
+        matches = list(root.glob(spec))
+        if not matches:
+            yield spec, ("missing",)
+    else:
+        matches = [root / spec]
+
+    for path in matches:
+        try:
+            relative = path.relative_to(root).as_posix()
+        except ValueError:
+            relative = path.name
+        if _ignored(relative, ignore):
+            continue
+        yield relative, _signature(path)
+        if path.is_dir():
+            for child in path.rglob("*"):
+                try:
+                    child_relative = child.relative_to(root).as_posix()
+                except ValueError:
+                    continue
+                if _ignored(child_relative, ignore):
+                    continue
+                yield child_relative, _signature(child)
+
+
+def watch_snapshot(root: Path, specs: Iterable[str], ignore: Iterable[str]) -> dict[str, tuple[Any, ...]]:
+    ignore_patterns = list(ignore)
+    snapshot: dict[str, tuple[Any, ...]] = {}
+    for spec in specs:
+        for relative, signature in _expand_watch_spec(root, spec, ignore_patterns):
+            snapshot[relative] = signature
+    return snapshot
+
+
+def _changed_paths(before: dict[str, tuple[Any, ...]],
+                   after: dict[str, tuple[Any, ...]]) -> list[str]:
+    return sorted(key for key in before.keys() | after.keys() if before.get(key) != after.get(key))
+
+
+def _rom_watch_specs(rom: dict[str, Any]) -> list[str]:
+    specs: list[str] = []
+    for path in [rom["source"], *rom.get("include_dirs", []), *rom.get("watch", [])]:
+        if path not in specs:
+            specs.append(path)
+    return specs
+
+
+def cmd_check(manifest: Manifest) -> int:
+    print(f"{manifest.path}: ok")
+    return 0
+
+
+def cmd_list(manifest: Manifest) -> int:
+    tasks = manifest.data.get("tasks", {})
+    roms = manifest.data.get("roms", [])
+
+    print("Tasks:")
+    for name in sorted(tasks):
+        description = tasks[name].get("description", "")
+        suffix = f" - {description}" if description else ""
+        print(f"  {name}{suffix}")
+
+    print("\nROMs:")
+    for rom in roms:
+        print(f"  {rom['name']} ({rom['type']}) {rom['source']} -> {rom['output']}")
+    return 0
+
+
+def cmd_build(manifest: Manifest, names: list[str]) -> int:
+    selected = names or [rom["name"] for rom in manifest.data.get("roms", [])]
+    for name in selected:
+        build_rom(manifest, _find_rom(manifest, name))
+    print(f"[OK] built {len(selected)} ROM target(s)")
+    return 0
+
+
+def cmd_run(manifest: Manifest, name: str, extra: list[str]) -> int:
+    task = _find_task(manifest, name)
+    argv = [*task["command"], *_remainder(extra)]
+    return _run(argv, manifest.root, f"task {name}")
+
+
+def cmd_watch(manifest: Manifest, target: str, extra: list[str]) -> int:
+    if target.startswith("rom:"):
+        rom = _find_rom(manifest, target[4:])
+        specs = _rom_watch_specs(rom)
+
+        def action() -> int:
+            build_rom(manifest, rom)
+            return 0
+
+        label = f"ROM {rom['name']}"
+    else:
+        task = _find_task(manifest, target)
+        specs = list(task.get("watch", []))
+        if not specs:
+            raise ManifestError(f"task {target} has no watch paths")
+        argv = [*task["command"], *_remainder(extra)]
+
+        def action() -> int:
+            return _run(argv, manifest.root, f"task {target}")
+
+        label = f"task {target}"
+
+    config = manifest.data["watch"]
+    poll_seconds = config["poll_ms"] / 1000.0
+    debounce_seconds = config["debounce_ms"] / 1000.0
+    ignore = config.get("ignore", [])
+    print(f"[WATCH] {label} ({len(specs)} path specs)", flush=True)
+
+    last_rc = 0
+    before: dict[str, tuple[Any, ...]] = {}
+    try:
+        last_rc = action()
+        before = watch_snapshot(manifest.root, specs, ignore)
+        while True:
+            time.sleep(poll_seconds)
+            current = watch_snapshot(manifest.root, specs, ignore)
+            if current == before:
+                continue
+            time.sleep(debounce_seconds)
+            current = watch_snapshot(manifest.root, specs, ignore)
+            if current == before:
+                continue
+
+            changed = _changed_paths(before, current)
+            shown = ", ".join(changed[:5])
+            if len(changed) > 5:
+                shown += f", +{len(changed) - 5} more"
+            print(f"[WATCH] changed: {shown}", flush=True)
+            before = current
+            last_rc = action()
+            before = watch_snapshot(manifest.root, specs, ignore)
+    except KeyboardInterrupt:
+        print("\n[WATCH] stopped", file=sys.stderr)
+    return last_rc
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="0xbuild",
+        description="Validate and drive the 0xvm project manifest.",
+    )
+    parser.add_argument("-m", "--manifest", default="0xvm.toml",
+                        help="manifest path (default: 0xvm.toml)")
+    parser.add_argument("-V", "--version", action="store_true",
+                        help="print the manifest tool and project versions")
+    commands = parser.add_subparsers(dest="command")
+
+    commands.add_parser("check", help="validate the manifest")
+    commands.add_parser("list", help="list tasks and ROM targets")
+
+    build = commands.add_parser("build", help="build ROM targets")
+    build.add_argument("targets", nargs="*", help="ROM names (default: all)")
+
+    run = commands.add_parser("run", help="run a manifest task")
+    run.add_argument("task", help="task name")
+    run.add_argument("args", nargs=argparse.REMAINDER, help="extra task arguments")
+
+    watch = commands.add_parser("watch", help="run a task or ROM target and rerun on changes")
+    watch.add_argument("target", help="task name or rom:NAME")
+    watch.add_argument("args", nargs=argparse.REMAINDER, help="extra task arguments")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        manifest = load_manifest(args.manifest)
+        if args.version:
+            project = manifest.data["project"]
+            print(f"0xbuild (0xvm {project['version']}, manifest v{manifest.data['manifest']['version']})")
+            return 0
+        if args.command == "check":
+            return cmd_check(manifest)
+        if args.command == "list":
+            return cmd_list(manifest)
+        if args.command == "build":
+            return cmd_build(manifest, args.targets)
+        if args.command == "run":
+            return cmd_run(manifest, args.task, args.args)
+        if args.command == "watch":
+            return cmd_watch(manifest, args.target, args.args)
+        parser.print_help()
+        return 2
+    except (ManifestError, BuildError) as exc:
+        print(f"0xbuild: {exc}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("\n0xbuild: interrupted", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

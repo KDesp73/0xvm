@@ -17,6 +17,7 @@ ORDER = [
     "VM-Implementation",
     "Embedding",
     "Compiler-Design",
+    "Project-Manifest",
     "Roadmap",
 ]
 
@@ -28,6 +29,7 @@ TITLES = {
     "VM-Implementation": "VM Implementation",
     "Embedding": "Embedding 0xvm",
     "Compiler-Design": "Compiler Design",
+    "Project-Manifest": "Project Manifest",
     "Roadmap": "Roadmap",
 }
 

@@ -15,6 +15,21 @@ make all           # build everything available on this machine
 
 Optional SDL3 and browser hosts are built when their toolchains are installed.
 
+## Project manifest
+
+`0xvm.toml` declares project metadata, ROM targets, task shortcuts, and watch
+paths. `0xbuild` validates it and drives Make; it needs Python 3.11+.
+
+```sh
+make manifest-check                    # validate the manifest and tool tests
+./scripts/0xbuild list                 # list tasks and ROM targets
+./scripts/0xbuild build boot snake     # assemble ROMs from the manifest
+./scripts/0xbuild watch test           # rerun tests when watched files change
+make watch WATCH_TARGET=rom:snake      # watch one ROM target
+```
+
+See [Project manifest](docs/Project-Manifest.md) for the schema and commands.
+
 ## Run
 
 ```sh
@@ -105,4 +120,5 @@ make bench-compare
 - [Compiler design](docs/Compiler-Design.md) - how the Lua compiler is
   structured
 - [Design language](docs/Design-Language.md) - visual style for hosts and ROMs
+- [Project manifest](docs/Project-Manifest.md) - ROM targets, tasks, and watch paths
 - [Roadmap](docs/Roadmap.md) - what's done and what's next

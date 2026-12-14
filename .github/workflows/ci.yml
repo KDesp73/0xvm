@@ -76,6 +76,7 @@ jobs:
       - name: Build and test
         if: runner.os != 'Windows'
         run: |
+          make manifest-check
           make -j2 all ${{ matrix.make_args }}
           make -j2 test ${{ matrix.make_args }}
 
@@ -83,6 +84,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
+          make manifest-check
           make -j2 all ${{ matrix.make_args }}
           make -j2 test ${{ matrix.make_args }}
 

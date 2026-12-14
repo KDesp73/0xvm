@@ -9,7 +9,7 @@ LIBDIR      ?= $(EXEC_PREFIX)/lib
 INCLUDEDIR  ?= $(PREFIX)/include/0xvm
 PIP_USER_FLAG ?= --user
 
-INSTALL_BINS := $(TOOLS) scripts/0xres
+INSTALL_BINS := $(TOOLS) scripts/0xres scripts/0xbuild
 ifneq ($(SDL_HOST),)
 INSTALL_BINS += $(SDL_HOST)
 endif
@@ -23,6 +23,7 @@ install: libs $(TOOLS) $(if $(SDL_HOST),$(SDL_HOST)) ## Install tools, libraries
 		install -m 755 "$(SDL_HOST)" "$(DESTDIR)$(BINDIR)/"; \
 	fi
 	@install -m 755 scripts/0xres "$(DESTDIR)$(BINDIR)/0xres"
+	@install -m 755 scripts/0xbuild "$(DESTDIR)$(BINDIR)/0xbuild"
 	@echo "[INFO] Installing libraries to $(DESTDIR)$(LIBDIR)"
 	@install -d "$(DESTDIR)$(LIBDIR)"
 	@install -m 644 "$(LIB_STATIC)" "$(DESTDIR)$(LIBDIR)/"
@@ -36,7 +37,7 @@ install: libs $(TOOLS) $(if $(SDL_HOST),$(SDL_HOST)) ## Install tools, libraries
 .PHONY: uninstall
 uninstall: ## Remove installed tools, libraries, headers, and Python package
 	@echo "[INFO] Removing binaries from $(DESTDIR)$(BINDIR)"
-	@for t in $(notdir $(TOOLS)) 0xres $(if $(SDL_HOST),$(notdir $(SDL_HOST))); do \
+	@for t in $(notdir $(TOOLS)) 0xres 0xbuild $(if $(SDL_HOST),$(notdir $(SDL_HOST))); do \
 		rm -f "$(DESTDIR)$(BINDIR)/$$t"; \
 	done
 	@echo "[INFO] Removing libraries from $(DESTDIR)$(LIBDIR)"

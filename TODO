@@ -12,7 +12,7 @@ TODO: Language server [LSP with hover docs, go-to-definition, completion, diagno
 TODO: Debug adapter [DAP over 0xdb with source breakpoints, stepping, and stack/RAM/port views]
 DONE: Asset pipeline [0xres: PNG to .chr/.icn conversion, bitmap font conversion, tilemap/sprite packing, and palette quantization]
 DONE: ROM size tooling [0xsize/0xmap with per-symbol size reports, ROM headroom, dead code/data elimination, and a peephole pass]
-TODO: Project manifest [0xvm.toml plus 0xbuild or Make/CMake helpers with watch mode]
+DONE: Project manifest [0xvm.toml plus 0xbuild or Make/CMake helpers with watch mode]
 TODO: Packages [Manifest, lockfile, and registry/index for stdlib modules and ROM libraries]
 TODO: Embeddable player [<0xvm-player> web component and JS API for running ROMs in web pages]
 TODO: Online playground [Browser editor with WASM assemble/run, shareable permalinks, and Run buttons in the docs]

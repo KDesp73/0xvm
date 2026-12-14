@@ -84,6 +84,15 @@ such as `make conformance-check`, `make sdl-check`, `make wasm-check`, and
    - `.github/workflows/nightly.yml` runs the benchmark suite daily, compares
      against the committed baseline, and uploads the results.
 
+9. **Project manifest — [done].**
+    - `0xvm.toml` records project identity, buildable ROM targets, task
+      shortcuts, and watch paths.
+    - `scripts/0xbuild` validates the manifest, builds ROM targets with the
+      existing tools, runs tasks, and provides polling watch mode.
+    - `make manifest-check`, `make manifest-list`, and `make watch` expose the
+      manifest through the existing Make interface; CI validates the manifest
+      on every build matrix job.
+
 ## Later
 
 1. **Richer debugger — [later].**

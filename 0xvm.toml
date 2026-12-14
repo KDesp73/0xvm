@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: MIT
+
+[manifest]
+version = 1
+
+[project]
+name = "0xvm"
+version = "0.1.0"
+abi = 2
+license = "MIT"
+description = "Small stack VM and toolchain"
+repository = "https://github.com/kdesp73/0xvm"
+
+[build]
+build_dir = "build"
+assembler = "build/0xasm"
+assembler_target = "build/0xasm"
+lua_compiler = ["python3", "-m", "luac"]
+
+[watch]
+poll_ms = 300
+debounce_ms = 250
+ignore = [
+  "build/**",
+  ".git/**",
+  "**/__pycache__/**",
+  "**/*.pyc",
+  "*.egg-info/**",
+]
+
+[[roms]]
+name = "boot"
+type = "asm"
+source = "first-party/boot.asm"
+output = "build/boot.rom"
+include_dirs = ["stdlib", "first-party"]
+watch = ["first-party/boot.asm", "first-party/typography", "stdlib"]
+
+[[roms]]
+name = "snake"
+type = "asm"
+source = "first-party/snake.asm"
+output = "build/snake.rom"
+include_dirs = ["stdlib", "first-party"]
+watch = ["first-party/snake.asm", "first-party/typography", "stdlib"]
+
+[[roms]]
+name = "typography"
+type = "asm"
+source = "first-party/typography.asm"
+output = "build/typography.rom"
+include_dirs = ["stdlib", "first-party"]
+watch = ["first-party/typography", "stdlib"]
+
+[[roms]]
+name = "conformance"
+type = "asm"
+source = "tests/conformance.asm"
+output = "build/conformance-v2.rom"
+include_dirs = ["stdlib"]
+watch = ["tests/conformance.asm", "stdlib"]
+
+[[roms]]
+name = "raycaster"
+type = "lua"
+source = "first-party/raycaster.lua"
+output = "build/lua-raycaster.rom"
+intermediate = "build/lua-raycaster.asm"
+map = "build/lua-raycaster.lumap"
+include_dirs = ["stdlib"]
+watch = ["first-party/raycaster.lua", "luac", "stdlib"]
+
+[tasks.all]
+description = "Build everything available on this machine"
+command = ["make", "all"]
+watch = [
+  "src", "include", "apps", "hosts", "deps", "stdlib",
+  "first-party", "luac", "site", "docs", "scripts", "make",
+  "bindings", "Makefile", "pyproject.toml", "0xvm.toml",
+]
+
+[tasks.test]
+description = "Build and run the test app and conformance checks"
+command = ["make", "test"]
+watch = [
+  "src", "include", "apps", "hosts", "tests", "stdlib",
+  "first-party", "luac", "examples", "fuzz", "make",
+  "Makefile", "pyproject.toml", "0xvm.toml",
+]
+
+[tasks.lua-check]
+description = "Compile and run the Lua golden programs"
+command = ["make", "lua-check"]
+watch = [
+  "luac", "stdlib", "tests/lua", "first-party", "make",
+  "Makefile", "pyproject.toml", "0xvm.toml",
+]
+
+[tasks.manifest-check]
+description = "Validate 0xvm.toml and the manifest tool tests"
+command = ["make", "manifest-check"]
+watch = ["scripts/0xbuild", "tests/manifest", "0xvm.toml", "make/manifest.mk"]
