@@ -6,6 +6,8 @@ CC      ?= gcc
 CFLAGS  ?= -Wall -Wextra
 LDFLAGS ?= -lm
 
+UNAME_S := $(shell uname -s)
+
 SRC_DIR     = src
 INCLUDE_DIR = include
 BUILD_DIR   = build
@@ -123,7 +125,6 @@ DEBUGGER_SCRIPT = $(TEST_DIR)/debugger.in
 DEBUGGER_EXPECTED = $(TEST_DIR)/debugger.expected
 LUA_DEBUG_SCRIPT = $(TEST_DIR)/lua/control.dbg.in
 LUA_DEBUG_EXPECTED = $(TEST_DIR)/lua/control.dbg.expected
-UNAME_S   := $(shell uname -s)
 ifeq ($(UNAME_S),Darwin)
     SHARED_FLAG = -dynamiclib
 else
@@ -131,8 +132,16 @@ else
 endif
 LIBS = $(LIB_STATIC) $(LIB_SHARED)
 
+# Native MinGW binaries cannot open MSYS-style /d/... paths, so bake a
+# Windows-style stdlib path when building under MSYS2/Cygwin.
+ifneq (,$(filter MINGW% MSYS% CYGWIN%,$(UNAME_S)))
+    NATIVE_CURDIR := $(shell cygpath -m "$(CURDIR)")
+else
+    NATIVE_CURDIR := $(CURDIR)
+endif
+
 CFLAGS += -I$(INCLUDE_DIR) -I$(BUILD_DIR) -I$(APPS_DIR) -I$(APPS_DIR)/common -I$(HOSTS_DIR) -I$(DEPS_DIR) -I$(TEST_DIR)
-CFLAGS += '-DASM_STDLIB_DIR="$(CURDIR)/$(STDLIB_DIR)"'
+CFLAGS += '-DASM_STDLIB_DIR="$(NATIVE_CURDIR)/$(STDLIB_DIR)"'
 CFLAGS += -MMD -MP -fPIC
 LDFLAGS +=
 

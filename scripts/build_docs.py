@@ -567,7 +567,7 @@ def build(out_path: Path) -> None:
         stem = path.stem
         doc_id = "doc-" + stem
         title = TITLES.get(stem, plain(stem))
-        md = path.read_text()
+        md = path.read_text(encoding="utf-8")
         body, headings = render_markdown(md, doc_id)
 
         toc = []
@@ -635,7 +635,7 @@ def build(out_path: Path) -> None:
     )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(document)
+    out_path.write_text(document, encoding="utf-8")
 
 
 def main(argv: list[str]) -> int:
