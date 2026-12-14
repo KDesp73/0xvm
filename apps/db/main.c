@@ -4,6 +4,12 @@
 #define CLI_IMPLEMENTATION
 #include "io/cli.h"
 
+#ifdef _WIN32
+#define DB_NULL_DEVICE "NUL"
+#else
+#define DB_NULL_DEVICE "/dev/null"
+#endif
+
 /* ---------------------------------------------------------------- loading */
 
 static bool load_program(Debugger *db, const char *path, const char *symbols_path,
@@ -106,7 +112,7 @@ int main(int argc, char **argv)
             case 'h':
                 cli_help(args, NULL, "0xdb FILE [-s SOURCE] [-m MAP] [-i INPUT] [-x SCRIPT] [-I DIR]...",
                          "Interactive debugger for 0xvm programs. Console input is read\n"
-                         "from -i (or /dev/null) so it never competes with commands.");
+                         "from -i (or the null device) so it never competes with commands.");
                 cli_args_free(&args);
                 free(include_dirs);
                 return EXIT_SUCCESS;
@@ -155,9 +161,9 @@ int main(int argc, char **argv)
     host_init(&host);
     HostStdio stdio;
     host_stdio_init(&stdio, false);
-    db.program_input = input_path ? fopen(input_path, "rb") : fopen("/dev/null", "rb");
+    db.program_input = input_path ? fopen(input_path, "rb") : fopen(DB_NULL_DEVICE, "rb");
     if (!db.program_input) {
-        dbg_err("cannot open Console input '%s'", input_path ? input_path : "/dev/null");
+        dbg_err("cannot open Console input '%s'", input_path ? input_path : DB_NULL_DEVICE);
         free(include_dirs);
         return EXIT_FAILURE;
     }
