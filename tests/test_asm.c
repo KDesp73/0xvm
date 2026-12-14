@@ -1005,7 +1005,7 @@ static void test_includes(void)
     const char *sub_dir = "build/asm_inc_sub";
     const char *nested_main = "build/asm_inc_sub/main.asm";
 #ifdef _WIN32
-    (void)_mkdir(sub_dir);
+    (void)mkdir(sub_dir);
 #else
     (void)mkdir(sub_dir, 0755);
 #endif
