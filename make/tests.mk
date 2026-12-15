@@ -37,6 +37,56 @@ lua-debug-check: $(BUILD_DIR)/0xdb $(BUILD_DIR)/lua-control.rom \
 		> $(BUILD_DIR)/lua-debug-actual.txt
 	@diff -u $(LUA_DEBUG_EXPECTED) $(BUILD_DIR)/lua-debug-actual.txt
 
+EXPORT_CHECK_DIR = $(BUILD_DIR)/export-check
+ifeq ($(EMCC_FOUND),yes)
+EXPORT_CHECK_DEPS = $(WASM_JS)
+else
+EXPORT_CHECK_DEPS =
+endif
+
+$(EXPORT_CHECK_DIR): | $(BUILD_DIR)
+	@mkdir -p $@
+
+.PHONY: export-check
+export-check: $(BUILD_DIR)/0xexport $(CONFORMANCE_ROM) $(LIB_STATIC) \
+              $(EXPORT_CHECK_DEPS) | $(EXPORT_CHECK_DIR) ## Check 0xexport targets and extension inference
+	@echo "[RUN] 0xexport checks"
+	@./$(BUILD_DIR)/0xexport $(CONFORMANCE_ROM) -o $(EXPORT_CHECK_DIR)/rom.h
+	@grep -q '^#define ROM_LEN ' $(EXPORT_CHECK_DIR)/rom.h
+	@printf '#include "rom.h"\nint main(void) { return ROM_LEN == 0; }\n' \
+		> $(EXPORT_CHECK_DIR)/header-test.c
+	@$(CC) -Wall -Wextra -I$(EXPORT_CHECK_DIR) -I$(INCLUDE_DIR) \
+		-fsyntax-only $(EXPORT_CHECK_DIR)/header-test.c
+	@./$(BUILD_DIR)/0xexport $(CONFORMANCE_ROM) -o $(EXPORT_CHECK_DIR)/rom.c
+	@grep -q 'static const unsigned char ROM\[ROM_LEN\]' $(EXPORT_CHECK_DIR)/rom.c
+	@$(CC) -Wall -Wextra -I$(INCLUDE_DIR) -I$(BUILD_DIR) \
+		$(EXPORT_CHECK_DIR)/rom.c $(LIB_STATIC) -o $(EXPORT_CHECK_DIR)/launcher $(LDFLAGS)
+	@printf 'B-7\nhey\n' | $(EXPORT_CHECK_DIR)/launcher 2>/dev/null \
+		> $(EXPORT_CHECK_DIR)/launcher-actual.txt
+	@diff -u $(CONFORMANCE_EXPECTED) $(EXPORT_CHECK_DIR)/launcher-actual.txt
+	@./$(BUILD_DIR)/0xexport $(CONFORMANCE_ROM) -o $(EXPORT_CHECK_DIR)/explicit.html \
+		--target header
+	@grep -q '^#ifndef EXPLICIT_H' $(EXPORT_CHECK_DIR)/explicit.html
+	@if ./$(BUILD_DIR)/0xexport $(CONFORMANCE_ROM) \
+		-o $(EXPORT_CHECK_DIR)/rom.bin >/dev/null 2>&1; then \
+		echo "[ERRO] 0xexport accepted an unknown output extension" >&2; exit 1; \
+	fi
+	@if [ "$(EMCC_FOUND)" = yes ]; then \
+		./$(BUILD_DIR)/0xexport $(CONFORMANCE_ROM) -o $(EXPORT_CHECK_DIR)/rom.html && \
+		grep -q 'RUNTIME_JS_B64' $(EXPORT_CHECK_DIR)/rom.html && \
+		grep -q 'WASM_B64' $(EXPORT_CHECK_DIR)/rom.html && \
+		grep -q 'ROM_B64' $(EXPORT_CHECK_DIR)/rom.html && \
+		! grep -q '<script[^>]*src=' $(EXPORT_CHECK_DIR)/rom.html && \
+		! grep -q '<link[^>]*href=' $(EXPORT_CHECK_DIR)/rom.html && \
+		if [ "$(NODE_FOUND)" = yes ]; then \
+			$(NODE) $(TEST_DIR)/export-html-smoke.mjs $(EXPORT_CHECK_DIR)/rom.html; \
+		else \
+			echo "[INFO] node not found; skipping HTML export smoke test"; \
+		fi; \
+	else \
+		echo "[INFO] emcc not found; skipping HTML export check"; \
+	fi
+
 .PHONY: test
 test: $(TEST_BIN) $(BUILD_DIR)/0xvm ## Build and run the test app and conformance checks
 	@echo "[RUN] 0xtest"
@@ -47,6 +97,7 @@ test: $(TEST_BIN) $(BUILD_DIR)/0xvm ## Build and run the test app and conformanc
 	@$(MAKE) --no-print-directory lua-raycaster-check
 	@$(MAKE) --no-print-directory debugger-check
 	@$(MAKE) --no-print-directory lua-debug-check
+	@$(MAKE) --no-print-directory export-check
 	@$(MAKE) --no-print-directory boot-check
 	@$(MAKE) --no-print-directory snake-check
 	@$(MAKE) --no-print-directory typography-check

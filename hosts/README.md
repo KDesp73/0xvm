@@ -60,3 +60,26 @@ the same target.
 `scripts/embed_rom.py`. Since `boot.rom` is assembled from `first-party/boot.asm`,
 the typography sources, and the standard library, changing any of those inputs
 regenerates the header and rebuilds every host.
+
+## 4. Exporting a ROM
+
+`0xexport` packages a `.rom` for embedding or for direct sharing. It follows the
+same CLI convention as the other `0x*` tools:
+
+```sh
+./build/0xexport build/snake.rom -o build/snake.h
+./build/0xexport build/snake.rom -o build/snake.c
+make wasm
+./build/0xexport build/snake.rom -o snake.html
+```
+
+The output extension chooses `.html`/`.htm` for a single-file browser host,
+`.h`/`.hh`/`.hpp`/`.hxx` for a C array header, and `.c` for a generated native
+launcher. Pass `--target=header|html|launcher` to override the inference. HTML
+export embeds the JS runtime, WASM module, and ROM, so it needs `make wasm` (or
+`--wasm-dir`) at export time but no other files at runtime.
+
+The generated launcher is a source host, not a prebuilt binary. Build it against
+`build/bindings/lib0xvm.a`; it provides System and Console devices and reads
+input from stdin. See [Embedding 0xvm](../docs/Embedding.md) for headers, build
+commands, and optional flags.

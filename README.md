@@ -46,6 +46,19 @@ Assemble and inspect a ROM:
 ./build/0xdis build/counter.rom
 ```
 
+Export a ROM for embedding or sharing:
+
+```sh
+./build/0xexport build/counter.rom -o build/counter.h  # C byte array
+./build/0xexport build/counter.rom -o build/counter.c  # generated C launcher
+./build/0xexport build/counter.rom -o build/counter.html # single-file browser host
+```
+
+`0xexport` infers the target from `-o`: `.h`/`.hh`/`.hpp`/`.hxx` for a header,
+`.c` for a launcher, and `.html`/`.htm` for a single-file page. Pass
+`--target=header|html|launcher` to override it. HTML export requires
+`make wasm` first.
+
 Run a graphical example:
 
 ```sh
@@ -91,6 +104,7 @@ make lua-check
 ```sh
 make test
 make conformance-check
+make export-check
 make sdl-check
 make wasm-check
 make boot-check

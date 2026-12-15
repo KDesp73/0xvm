@@ -19,6 +19,7 @@ the framebuffer or console output.
 - [8. Errors and safety](#8-errors-and-safety)
 - [9. Language bindings](#9-language-bindings)
 - [10. Tests and packaging](#10-tests-and-packaging)
+- [11. Exporting ROMs](#11-exporting-roms)
 
 ## 1. Build the library
 
@@ -485,3 +486,60 @@ For distribution:
 The v2 contract is intentionally small so an embedding API does not need to
 track compiler or assembler internals. If you only need to run ROMs, link the
 core, implement the ports you support, and call `vm_run` in slices.
+
+## 11. Exporting ROMs
+
+`0xexport` turns a validated VMIM ROM into three ready-to-use outputs. Like the
+other `0x*` tools, it takes an input ROM and a single `-o` output path:
+
+```sh
+./build/0xexport build/conformance-v2.rom -o build/conformance.h
+./build/0xexport build/conformance-v2.rom -o build/conformance.c
+make wasm
+./build/0xexport build/conformance-v2.rom -o build/conformance.html
+```
+
+There are no subcommands. `--target` (or `-t`) selects the mode explicitly:
+
+| Target | Output | Result |
+| --- | --- | --- |
+| `header` | `.h`, `.hh`, `.hpp`, `.hxx` | `static const unsigned char` array plus a `_LEN` macro |
+| `launcher` | `.c` | Complete native C host with the ROM embedded and System/Console devices |
+| `html` | `.html`, `.htm` | Single HTML file with the ROM, JS runtime, and WASM module embedded |
+
+When `--target` is omitted, the target is inferred from the output extension as
+shown above. An unrecognized extension is an error; pass `--target` explicitly
+for output files with other names. An explicit `--target` always wins over the
+extension.
+
+The generated header's symbol comes from the output stem, sanitized into a C
+identifier. For `build/conformance.h` that is `CONFORMANCE` and
+`CONFORMANCE_LEN`. Use `--name` to choose a different identifier or page title.
+Include the header in one translation unit, then pass the array to `vm_load_rom`:
+
+```c
+#include "conformance.h"
+
+VmStatus status = vm_load_rom(&vm, CONFORMANCE, CONFORMANCE_LEN);
+```
+
+The launcher is source, not a binary. Build it from the repository root against
+the embedding library:
+
+```sh
+cc conformance.c build/bindings/lib0xvm.a -Iinclude -lm -o conformance
+./conformance
+```
+
+It implements the System and Console ports needed by conformance ROMs, streams
+output to stdout, and reads input from stdin. Screen, controller, and timer
+ports are not included; start from `apps/common/host.c` when a ROM needs them.
+
+The HTML target embeds the ROM, `0xvm-wasm.js`, and `0xvm-wasm.wasm` as base64
+data and instantiates WASM from memory, so the page needs no sibling files at
+runtime. It still needs those assets at export time: run `make wasm` first, or
+pass `--wasm-dir DIR` if they live elsewhere. `--width` and `--height` set the
+initial framebuffer size; the default is 320 × 240.
+
+Check all three modes with `make export-check`. HTML validation is skipped when
+Emscripten is unavailable.
