@@ -561,6 +561,12 @@ python3 -m http.server 8000 --directory build
             <code>0xmap app.asm -o app.map</code>
           </article>
           <article class="tool">
+            <b>0xexport</b>
+            <p>Export a ROM as a C header, a generated launcher, or a single-file HTML host.</p>
+            <code>0xexport app.rom -o app.h
+0xexport app.rom -o app.html</code>
+          </article>
+          <article class="tool">
             <b>0xres</b>
             <p>Asset pipeline: convert PNGs to .icn/.chr tiles or 0xasm data tables.</p>
             <code>0xres sprite.png --format asm-chr --name hero -o hero.asm</code>
