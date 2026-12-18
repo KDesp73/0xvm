@@ -33,7 +33,7 @@ TEST_BIN  = $(BUILD_DIR)/0xtest
 
 CLI_HOST_SRC      = $(HOSTS_DIR)/cli/main.c
 CLI_HOST          = $(BUILD_DIR)/0xvm
-SINGLE_TOOL_NAMES = asm dis rom size map
+SINGLE_TOOL_NAMES = asm dis export rom size map
 TOOL_NAMES        = vm $(SINGLE_TOOL_NAMES) db
 TOOLS             = $(foreach tool,$(TOOL_NAMES),$(BUILD_DIR)/0x$(tool))
 COMMON_OBJ = $(BUILD_DIR)/tools_common.o $(BUILD_DIR)/host.o $(BUILD_DIR)/screen.o
