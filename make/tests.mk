@@ -62,7 +62,7 @@ export-check: $(BUILD_DIR)/0xexport $(CONFORMANCE_ROM) $(LIB_STATIC) \
 	@$(CC) -Wall -Wextra -I$(INCLUDE_DIR) -I$(BUILD_DIR) \
 		$(EXPORT_CHECK_DIR)/rom.c $(LIB_STATIC) -o $(EXPORT_CHECK_DIR)/launcher $(LDFLAGS)
 	@printf 'B-7\nhey\n' | $(EXPORT_CHECK_DIR)/launcher 2>/dev/null \
-		> $(EXPORT_CHECK_DIR)/launcher-actual.txt
+		| sed 's/\r$$//' > $(EXPORT_CHECK_DIR)/launcher-actual.txt
 	@diff -u $(CONFORMANCE_EXPECTED) $(EXPORT_CHECK_DIR)/launcher-actual.txt
 	@./$(BUILD_DIR)/0xexport $(CONFORMANCE_ROM) -o $(EXPORT_CHECK_DIR)/explicit.html \
 		--target header
