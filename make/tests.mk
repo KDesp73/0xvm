@@ -13,7 +13,7 @@ conformance: $(CONFORMANCE_ROM) ## Build the executable v2 conformance ROM
 conformance-check: conformance $(BUILD_DIR)/0xvm ## Run the conformance ROM through the CLI host
 	@echo "[RUN] CLI conformance check"
 	@printf 'B-7\nhey\n' | ./$(BUILD_DIR)/0xvm $(CONFORMANCE_ROM) 2>/dev/null \
-		| sed '/^\[INFO\] /d' > $(BUILD_DIR)/conformance-actual.txt
+		| sed '/^\[INFO\] /d; s/\r$$//' > $(BUILD_DIR)/conformance-actual.txt
 	@diff -u $(CONFORMANCE_EXPECTED) $(BUILD_DIR)/conformance-actual.txt
 
 .PHONY: debugger-check
